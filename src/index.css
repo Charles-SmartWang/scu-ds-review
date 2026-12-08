@@ -1,0 +1,74 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --ds-bg: #F8FAFC;
+    --ds-surface: #FFFFFF;
+    --ds-primary: #1B4F72;
+    --ds-secondary: #2E86C1;
+    --ds-primary-tint: #EEF5FB;
+    --ds-accent: #D35400;
+    --ds-accent-soft: #E67E22;
+    --ds-accent-tint: #FEF5EC;
+    --ds-border: #DCE6F1;
+    --ds-text: #1E293B;
+    --ds-muted: #5D6D7E;
+  }
+
+  html {
+    font-family: 'Plus Jakarta Sans', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, sans-serif;
+    scroll-behavior: smooth;
+    background-color: var(--ds-bg);
+    color: var(--ds-text);
+  }
+
+  code, pre, .font-mono {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  }
+
+  button:focus {
+    outline: none;
+  }
+
+  button:focus-visible {
+    outline: 2px solid rgba(46, 134, 193, 0.45);
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.text-balance {
+  text-wrap: balance;
+}
+
+/* Crisp adaptive KaTeX inside independent formula capsules without ugly horizontal scrollbars */
+.formula-capsule .katex-display {
+  margin: 0 !important;
+  text-align: left !important;
+}
+
+.formula-capsule .katex {
+  font-size: 0.96em;
+  white-space: normal;
+  word-break: break-word;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

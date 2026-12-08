@@ -1,0 +1,6 @@
+{
+  "name": "数据结构与算法设计 · 期末冲刺复习平台",
+  "description": "匹配《数据结构与算法设计》全量期末复习讲义（v3）与按章考题分析汇编（v2）的交互式复习平台，包含全10章重点精讲、12分编程模板默写、真题刷题与高频手算实验室。",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
