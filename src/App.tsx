@@ -10,6 +10,8 @@ import { KnowledgeGuideView } from './components/KnowledgeGuideView';
 import { TemplatesView } from './components/TemplatesView';
 import { PracticeView } from './components/PracticeView';
 import { ProgressDrawer } from './components/ProgressDrawer';
+import { PWAInstallButton } from './components/PWAInstallButton';
+import { OfflineIndicator } from './components/OfflineIndicator';
 
 const NAV_ITEMS: { id: MainTab; label: string; accent?: 'orange' }[] = [
   { id: 'guide', label: '知识点精讲' },
@@ -163,8 +165,9 @@ export default function App() {
             })}
           </nav>
 
-          {/* Zone 3: 1 Primary Action */}
-          <div className="shrink-0">
+          {/* Zone 3: Install & Progress Actions */}
+          <div className="shrink-0 flex items-center gap-2">
+            <PWAInstallButton />
             <button
               type="button"
               onClick={() => setDrawerOpen(true)}
@@ -282,6 +285,9 @@ export default function App() {
         onJumpToExtraWrongBook={handleJumpToExtraWrongBook}
         onJumpToQuestionGuide={handleJumpToGuide}
       />
+
+      {/* Offline Status Toast (hidden when online) */}
+      <OfflineIndicator />
     </div>
   );
 }

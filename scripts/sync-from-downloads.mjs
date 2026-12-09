@@ -126,6 +126,21 @@ function syncViteConfig(srcPath, destPath) {
       `$1\n    base: './',`
     );
   }
+  // Adapt root-relative PWA paths to work under GitHub Pages subpaths (/scu-ds-review/)
+  content = content
+    .replace(/(\bid\s*:\s*)['"]\/['"]/g, "$1'./'")
+    .replace(/(\bstart_url\s*:\s*)['"]\/['"]/g, "$1'./'")
+    .replace(/(\bscope\s*:\s*)['"]\/['"]/g, "$1'./'")
+    .replace(/(\bsrc\s*:\s*)['"]\/(pwa-[^'"]+)['"]/g, "$1'./$2'");
+  fs.writeFileSync(destPath, content, 'utf8');
+}
+
+function syncIndexHtml(srcPath, destPath) {
+  let content = fs.readFileSync(srcPath, 'utf8');
+  content = content.replace(
+    /(href=["'])\/(apple-touch-icon\.png|icon\.svg|pwa-[^"']+)["']/gi,
+    '$1./$2"'
+  );
   fs.writeFileSync(destPath, content, 'utf8');
 }
 
@@ -141,7 +156,6 @@ function syncSourceFiles(extractedDir) {
   }
 
   for (const fileName of [
-    'index.html',
     'metadata.json',
     'tsconfig.json',
     'bun.lock',
@@ -152,6 +166,11 @@ function syncSourceFiles(extractedDir) {
     if (fs.existsSync(srcFile)) {
       fs.copyFileSync(srcFile, destFile);
     }
+  }
+
+  const srcIndex = path.join(extractedDir, 'index.html');
+  if (fs.existsSync(srcIndex)) {
+    syncIndexHtml(srcIndex, path.join(rootDir, 'index.html'));
   }
 
   const srcVite = path.join(extractedDir, 'vite.config.ts');

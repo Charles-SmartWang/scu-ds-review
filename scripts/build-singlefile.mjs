@@ -11,13 +11,31 @@ const tempDistDir = path.resolve(rootDir, 'dist-single-tmp');
 const outDir = path.resolve(rootDir, 'standalone');
 const localCopyDir = path.resolve(rootDir, '..', '单文件离线版');
 
+function mockPwaRegisterPlugin() {
+  const virtualId = 'virtual:pwa-register';
+  const resolvedId = `\0${virtualId}`;
+  return {
+    name: 'mock-pwa-register-for-singlefile',
+    resolveId(id) {
+      if (id === virtualId) return resolvedId;
+      return null;
+    },
+    load(id) {
+      if (id === resolvedId) {
+        return 'export function registerSW() { return () => {}; }\n';
+      }
+      return null;
+    },
+  };
+}
+
 async function main() {
   fs.rmSync(tempDistDir, { recursive: true, force: true });
 
   await build({
     root: rootDir,
     base: './',
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), mockPwaRegisterPlugin()],
     resolve: {
       alias: {
         '@': rootDir,
@@ -43,9 +61,13 @@ async function main() {
   const htmlPath = path.join(tempDistDir, 'index.html');
   let html = fs.readFileSync(htmlPath, 'utf8');
 
-  // Remove external Google Fonts links so offline file:// opens instantly without network timeout
+  // Remove external Google Fonts and local PWA icon links so offline file:// opens cleanly without 404/timeouts
   html = html.replace(/<link[^>]*fonts\.googleapis\.com[^>]*>\s*/gi, '');
   html = html.replace(/<link[^>]*fonts\.gstatic\.com[^>]*>\s*/gi, '');
+  html = html.replace(
+    /<link[^>]*rel=["'](?:apple-touch-icon|icon|manifest)["'][^>]*>\s*/gi,
+    ''
+  );
 
   // Inline stylesheet(s)
   html = html.replace(
