@@ -19,6 +19,19 @@ function run(cmd, cwd = rootDir) {
   execSync(cmd, { cwd, stdio: 'inherit', shell: true });
 }
 
+function runWithRetry(cmd, cwd = rootDir, retries = 3) {
+  for (let i = 1; i <= retries; i++) {
+    try {
+      run(cmd, cwd);
+      return;
+    } catch (err) {
+      if (i === retries) throw err;
+      console.log(`网络波动，2 秒后自动第 ${i + 1} 次重试: ${cmd}`);
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000);
+    }
+  }
+}
+
 function readZipMetadataName(zipPath) {
   const psScript = `
     Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -172,7 +185,7 @@ function deployGhPages() {
   );
   run('git add -A', tmpPages);
   run('git commit -m "deploy: sync GitHub Pages build"', tmpPages);
-  run(`git push -f "${repoUrl}" gh-pages`, tmpPages);
+  runWithRetry(`git push -f "${repoUrl}" gh-pages`, tmpPages);
 
   fs.rmSync(tmpPages, { recursive: true, force: true });
 }
@@ -210,9 +223,17 @@ function main() {
   }).trim();
   if (status) {
     run(`git commit -m "chore: sync update (${latestZip.name})"`);
-    run('git push origin main');
   } else {
-    console.log('源码与构建产物与仓库一致，无需重复提交 main。');
+    console.log('源码与构建产物与工作区一致，检查是否有待推送提交...');
+  }
+  const aheadCount = execSync('git rev-list --count origin/main..HEAD', {
+    cwd: rootDir,
+    encoding: 'utf8',
+  }).trim();
+  if (aheadCount !== '0') {
+    runWithRetry('git push origin main');
+  } else {
+    console.log('main 分支已是最新，无需推送。');
   }
 
   logStep('6/6', '正在更新 GitHub Pages 线上站点 (gh-pages)...');
