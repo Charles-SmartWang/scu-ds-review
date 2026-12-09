@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useCallback } from 'react';
 import { LabId } from '../types';
 import { ComplexityLab } from './labs/ComplexityLab';
 import { LinkedListLab } from './labs/LinkedListLab';
@@ -19,24 +19,27 @@ interface InlineAlgoDemoProps {
   onComplete: (labId: LabId) => void;
 }
 
-export const InlineAlgoDemo: React.FC<InlineAlgoDemoProps> = ({ labId, onComplete }) => {
-  const handleDone = () => onComplete(labId);
+export const InlineAlgoDemo: React.FC<InlineAlgoDemoProps> = React.memo(
+  ({ labId, onComplete }) => {
+    const handleDone = useCallback(() => onComplete(labId), [labId, onComplete]);
 
-  return (
-    <div className="w-full min-w-0">
-      {labId === 'complexity' && <ComplexityLab onComplete={handleDone} />}
-      {labId === 'linkedList' && <LinkedListLab onComplete={handleDone} />}
-      {labId === 'stackQueue' && <StackQueueLab onComplete={handleDone} />}
-      {labId === 'kmp' && <KmpLab onComplete={handleDone} />}
-      {labId === 'sparse' && <SparseLab onComplete={handleDone} />}
-      {labId === 'tree' && <TreeHuffmanLab onComplete={handleDone} />}
-      {labId === 'graphMst' && <GraphMstLab onComplete={handleDone} />}
-      {labId === 'graphSp' && <GraphLab onComplete={handleDone} />}
-      {labId === 'bstBinary' && <BstBinaryLab onComplete={handleDone} />}
-      {labId === 'avl' && <AvlLab onComplete={handleDone} />}
-      {labId === 'hash' && <HashLab onComplete={handleDone} />}
-      {labId === 'sort' && <SortLab onComplete={handleDone} />}
-      {labId === 'externalIo' && <ExternalIoLab onComplete={handleDone} />}
-    </div>
-  );
-};
+    return (
+      <div className="w-full min-w-0">
+        {labId === 'complexity' && <ComplexityLab onComplete={handleDone} />}
+        {labId === 'linkedList' && <LinkedListLab onComplete={handleDone} />}
+        {labId === 'stackQueue' && <StackQueueLab onComplete={handleDone} />}
+        {labId === 'kmp' && <KmpLab onComplete={handleDone} />}
+        {labId === 'sparse' && <SparseLab onComplete={handleDone} />}
+        {labId === 'tree' && <TreeHuffmanLab onComplete={handleDone} />}
+        {labId === 'graphMst' && <GraphMstLab onComplete={handleDone} />}
+        {labId === 'graphSp' && <GraphLab onComplete={handleDone} />}
+        {labId === 'bstBinary' && <BstBinaryLab onComplete={handleDone} />}
+        {labId === 'avl' && <AvlLab onComplete={handleDone} />}
+        {labId === 'hash' && <HashLab onComplete={handleDone} />}
+        {labId === 'sort' && <SortLab onComplete={handleDone} />}
+        {labId === 'externalIo' && <ExternalIoLab onComplete={handleDone} />}
+      </div>
+    );
+  }
+);
+InlineAlgoDemo.displayName = 'InlineAlgoDemo';

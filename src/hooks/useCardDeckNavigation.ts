@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
-import type React from 'react';
+import { useEffect, useState } from 'react';
 
 /**
- * Returns 2 cards per viewport when screen is wide enough (>= 1200px)
+ * Returns 2 cards per viewport when screen is wide enough (>= breakpointPx)
  * to comfortably show two fixed-width (~550px) cards side-by-side,
  * and 1 card per viewport on narrower screens / mobile.
  */
@@ -23,7 +22,38 @@ export function useResponsiveCardsPerPage(breakpointPx = 1200): 1 | 2 {
   return cardsPerPage;
 }
 
-interface KeyboardSwipeOptions {
+/**
+ * Enables touch swipe gestures ONLY on touch-primary devices (phones & tablets).
+ * On desktop browsers with a fine pointer + hover (mouse/trackpad), swipe gestures
+ * are disabled so users can freely select text/code while still enjoying slide animations.
+ */
+export function useTouchSwipeEnabled(): boolean {
+  const [enabled, setEnabled] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    const isFineHoverDesktop = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+    const hasCoarsePointer = window.matchMedia('(pointer: coarse)').matches;
+    return hasCoarsePointer || (!isFineHoverDesktop && navigator.maxTouchPoints > 0);
+  });
+
+  useEffect(() => {
+    const fineMq = window.matchMedia('(hover: hover) and (pointer: fine)');
+    const coarseMq = window.matchMedia('(pointer: coarse)');
+    const update = () => {
+      setEnabled(coarseMq.matches || (!fineMq.matches && navigator.maxTouchPoints > 0));
+    };
+    update();
+    fineMq.addEventListener('change', update);
+    coarseMq.addEventListener('change', update);
+    return () => {
+      fineMq.removeEventListener('change', update);
+      coarseMq.removeEventListener('change', update);
+    };
+  }, []);
+
+  return enabled;
+}
+
+interface KeyboardNavOptions {
   onPrev: () => void;
   onNext: () => void;
   enabled?: boolean;
@@ -31,11 +61,9 @@ interface KeyboardSwipeOptions {
 
 /**
  * Wires global ArrowLeft / ArrowRight navigation (ignoring active inputs)
- * and touch horizontal swipe handlers (ignoring interactive sliders/inputs).
+ * and blurs previously focused buttons to prevent lingering focus rings.
  */
-export function useDeckGestures({ onPrev, onNext, enabled = true }: KeyboardSwipeOptions) {
-  const touchStartRef = useRef<{ x: number; y: number; ignored: boolean } | null>(null);
-
+export function useDeckKeyboardNav({ onPrev, onNext, enabled = true }: KeyboardNavOptions) {
   useEffect(() => {
     if (!enabled) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -64,39 +92,4 @@ export function useDeckGestures({ onPrev, onNext, enabled = true }: KeyboardSwip
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onPrev, onNext, enabled]);
-
-  const onTouchStart = (e: React.TouchEvent) => {
-    if (e.touches.length !== 1) return;
-    const target = e.target as HTMLElement | null;
-    const ignored = Boolean(
-      target && (target.closest('input') || target.closest('textarea') || target.closest('table'))
-    );
-    touchStartRef.current = {
-      x: e.touches[0].clientX,
-      y: e.touches[0].clientY,
-      ignored,
-    };
-  };
-
-  const onTouchEnd = (e: React.TouchEvent) => {
-    const start = touchStartRef.current;
-    touchStartRef.current = null;
-    if (!start || start.ignored || e.changedTouches.length !== 1) return;
-
-    const dx = e.changedTouches[0].clientX - start.x;
-    const dy = e.changedTouches[0].clientY - start.y;
-
-    // Require clear horizontal intent (> 55px and predominantly horizontal)
-    if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.35) {
-      if (dx < 0) {
-        // Swiped left (pushing next card in)
-        onNext();
-      } else {
-        // Swiped right
-        onPrev();
-      }
-    }
-  };
-
-  return { onTouchStart, onTouchEnd };
 }

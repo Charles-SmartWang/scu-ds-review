@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React from 'react';
 
 type TokenType =
   | 'comment'
@@ -217,22 +217,34 @@ interface CppCodeLineProps {
   wrap?: boolean;
 }
 
-export const CppCodeLine: React.FC<CppCodeLineProps> = ({
-  code,
-  className = '',
-  inline = false,
-  wrap = false,
-}) => {
-  const tokens = useMemo(() => tokenizeCppLine(code), [code]);
-  const wsClass = wrap ? 'whitespace-pre-wrap break-words' : inline ? 'whitespace-normal' : 'whitespace-pre';
+const cppTokenCache = new Map<string, Token[]>();
 
-  return (
-    <span className={`${wsClass} ${className}`}>
-      {tokens.map((tok, idx) => (
-        <span key={idx} className={TOKEN_CLASSES[tok.type]}>
-          {tok.text}
-        </span>
-      ))}
-    </span>
-  );
-};
+function tokenizeCppLineCached(line: string): Token[] {
+  const cached = cppTokenCache.get(line);
+  if (cached !== undefined) return cached;
+  const tokens = tokenizeCppLine(line);
+  cppTokenCache.set(line, tokens);
+  return tokens;
+}
+
+export const CppCodeLine: React.FC<CppCodeLineProps> = React.memo(
+  ({ code, className = '', inline = false, wrap = false }) => {
+    const tokens = tokenizeCppLineCached(code);
+    const wsClass = wrap
+      ? 'whitespace-pre-wrap break-words'
+      : inline
+        ? 'whitespace-normal'
+        : 'whitespace-pre';
+
+    return (
+      <span className={`${wsClass} ${className}`}>
+        {tokens.map((tok, idx) => (
+          <span key={idx} className={TOKEN_CLASSES[tok.type]}>
+            {tok.text}
+          </span>
+        ))}
+      </span>
+    );
+  }
+);
+CppCodeLine.displayName = 'CppCodeLine';

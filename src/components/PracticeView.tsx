@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { motion } from 'motion/react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -19,7 +18,12 @@ import { ExamQuestion, QuestionBank, QuestionKind, StudyProgressState } from '..
 import { MathText } from './MathText';
 import { NavHintCapsule } from './NavHintCapsule';
 import {
-  useDeckGestures,
+  CarouselItem,
+  SlidingCardCarousel,
+  SlidingCardCarouselHandle,
+} from './SlidingCardCarousel';
+import {
+  useDeckKeyboardNav,
   useResponsiveCardsPerPage,
 } from '../hooks/useCardDeckNavigation';
 
@@ -45,6 +49,236 @@ function normalizeFillAnswer(raw: string): string {
     .replace(/）/g, ')');
 }
 
+function kindLabel(k: QuestionKind) {
+  if (k === 'choice') return '单选题';
+  if (k === 'judge') return '判断题';
+  return '手算填空';
+}
+
+function formatAnswerDisplay(q: ExamQuestion, val: string) {
+  if (q.kind === 'judge') {
+    return val === 'T' ? '正确 (T)' : val === 'F' ? '错误 (F)' : val;
+  }
+  return val;
+}
+
+interface PracticeQuestionCardProps {
+  question: ExamQuestion;
+  index: number;
+  isExtra: boolean;
+  record?: { userAnswer: string; isCorrect: boolean };
+  inWrongBook: boolean;
+  showAnalysis: boolean;
+  fillDraft: string | undefined;
+  onChoiceClick: (q: ExamQuestion, key: string) => void;
+  onFillSubmit: (q: ExamQuestion, e: React.FormEvent) => void;
+  onFillDraftChange: (questionId: string, val: string) => void;
+  onExpandAnalysis: (questionId: string) => void;
+  onRemoveFromWrongBook: (questionId: string) => void;
+  onJumpToGuide: (chapterId: number, sectionId: string) => void;
+}
+
+const PracticeQuestionCard: React.FC<PracticeQuestionCardProps> = React.memo(
+  ({
+    question: q,
+    index,
+    isExtra,
+    record,
+    inWrongBook,
+    showAnalysis,
+    fillDraft,
+    onChoiceClick,
+    onFillSubmit,
+    onFillDraftChange,
+    onExpandAnalysis,
+    onRemoveFromWrongBook,
+    onJumpToGuide,
+  }) => {
+    return (
+      <article
+        className={`w-full min-w-0 rounded-2xl border bg-white p-5 sm:p-6 ${
+          isExtra ? 'border-[#F0D9C4]' : 'border-[#DCE6F1]'
+        }`}
+      >
+        {/* Quiet Metadata Header */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E2E8F0] text-xs text-[#5D6D7E]">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span
+              className={`font-mono font-bold tabular-nums ${
+                isExtra ? 'text-[#D35400]' : 'text-[#1B4F72]'
+              }`}
+            >
+              #{String(index + 1).padStart(2, '0')}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span className={`font-semibold ${isExtra ? 'text-[#D35400]' : 'text-[#1B4F72]'}`}>
+              {isExtra ? '讲义外拓展' : '讲义同步'}
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>第 {q.chapterId} 章</span>
+            <span aria-hidden="true">·</span>
+            <span>{kindLabel(q.kind)}</span>
+            {inWrongBook && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="text-[#DC2626] font-semibold">错题</span>
+              </>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onJumpToGuide(q.chapterId, q.sectionId)}
+            className="inline-flex items-center gap-1 text-[11px] font-medium text-[#2E86C1] hover:text-[#1B4F72] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            回看讲义
+          </button>
+        </div>
+
+        {/* Source line */}
+        <div className="mt-2.5 text-[11px] text-[#64748B]">
+          出处：{q.source} · 考点：{q.sectionTitle}
+        </div>
+
+        {/* Question Prompt with KaTeX */}
+        <h3 className="mt-2.5 text-[15px] font-medium text-[#1E293B] leading-relaxed break-words indent-[2em]">
+          <MathText text={q.prompt} />
+        </h3>
+
+        {/* Answer Interaction Area */}
+        {(q.kind === 'choice' || q.kind === 'judge') && q.options ? (
+          <div
+            className={`mt-4 grid gap-2.5 ${
+              q.kind === 'judge' ? 'grid-cols-2' : 'grid-cols-1'
+            }`}
+          >
+            {q.options.map((opt) => {
+              const picked = record?.userAnswer === opt.key;
+              const isCorrectOpt = opt.key === q.correctAnswer;
+              let stateCls =
+                'border-[#DCE6F1] bg-[#F8FAFC] hover:border-[#2E86C1] hover:bg-[#EEF5FB] text-[#1E293B]';
+              if (record) {
+                if (isCorrectOpt) {
+                  stateCls = 'border-[#059669] bg-[#ECFDF5] text-[#065F46] font-medium';
+                } else if (picked && !isCorrectOpt) {
+                  stateCls = 'border-[#DC2626] bg-[#FEF2F2] text-[#991B1B]';
+                } else {
+                  stateCls = 'border-[#E2E8F0] bg-white text-[#64748B]';
+                }
+              }
+
+              return (
+                <button
+                  key={opt.key}
+                  type="button"
+                  onClick={() => onChoiceClick(q, opt.key)}
+                  className={`text-left px-3.5 py-2.5 rounded-xl border text-[13.5px] transition-colors cursor-pointer flex items-start gap-2.5 ${stateCls}`}
+                >
+                  <span className="font-mono font-semibold shrink-0">{opt.key}.</span>
+                  <span className="leading-snug min-w-0 break-words">
+                    <MathText text={opt.text} />
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <form onSubmit={(e) => onFillSubmit(q, e)} className="mt-4 space-y-2.5">
+            <input
+              type="text"
+              value={fillDraft ?? record?.userAnswer ?? ''}
+              onChange={(e) => onFillDraftChange(q.id, e.target.value)}
+              placeholder={q.placeholder || '输入你的手算答案…'}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-[#C5D6E8] bg-[#F8FAFC] font-mono text-sm text-[#1B4F72] focus:outline-none focus:border-[#2E86C1] focus:bg-white"
+            />
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="submit"
+                className={`px-4 py-2 rounded-xl text-xs font-semibold text-white transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  isExtra
+                    ? 'bg-[#D35400] hover:bg-[#B54700]'
+                    : 'bg-[#1B4F72] hover:bg-[#153E5B]'
+                }`}
+              >
+                提交验算
+              </button>
+              {!showAnalysis && (
+                <button
+                  type="button"
+                  onClick={() => onExpandAnalysis(q.id)}
+                  className="px-3 py-2 rounded-xl text-xs font-medium text-[#5D6D7E] hover:text-[#1B4F72] cursor-pointer"
+                >
+                  直接看解析
+                </button>
+              )}
+            </div>
+          </form>
+        )}
+
+        {/* Result Feedback & Analysis */}
+        {showAnalysis && (
+          <div className="mt-4 pt-4 border-t border-[#E2E8F0] space-y-3">
+            {record && (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div
+                  className={`inline-flex items-start gap-1.5 text-xs sm:text-sm font-semibold ${
+                    record.isCorrect ? 'text-[#059669]' : 'text-[#DC2626]'
+                  }`}
+                >
+                  {record.isCorrect ? (
+                    <>
+                      <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                      <span>
+                        回答正确！标准答案：{formatAnswerDisplay(q, q.correctAnswer)}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <XCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                      <span>
+                        回答有误（你的作答：{formatAnswerDisplay(q, record.userAnswer)}）· 标准答案：
+                        {formatAnswerDisplay(q, q.correctAnswer)}
+                      </span>
+                    </>
+                  )}
+                </div>
+
+                {inWrongBook && record.isCorrect && (
+                  <button
+                    type="button"
+                    onClick={() => onRemoveFromWrongBook(q.id)}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-[#059669] hover:underline cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    移出错题本
+                  </button>
+                )}
+              </div>
+            )}
+
+            <p className="rounded-xl bg-[#EEF5FB] border border-[#C5D6E8] px-3.5 py-3 text-[13px] text-[#1E293B] leading-relaxed indent-[2em]">
+              <span className="font-semibold text-[#1B4F72]">零跳步解析：</span>
+              <MathText text={q.analysis} />
+            </p>
+
+            {q.pitfall && (
+              <div className="rounded-xl bg-[#FEF5EC] border border-[#F5D6B8] px-3.5 py-2.5 text-xs text-[#7C2D12] flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 text-[#D35400] shrink-0 mt-0.5" />
+                <span className="leading-relaxed">
+                  <strong>命题避坑：</strong>
+                  <MathText text={q.pitfall} />
+                </span>
+              </div>
+            )}
+          </div>
+        )}
+      </article>
+    );
+  }
+);
+PracticeQuestionCard.displayName = 'PracticeQuestionCard';
+
 export const PracticeView: React.FC<PracticeViewProps> = ({
   bank,
   initialChapterId,
@@ -68,9 +302,11 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
   );
   const [fillDrafts, setFillDrafts] = useState<Record<string, string>>({});
   const [expandedAnalysis, setExpandedAnalysis] = useState<Record<string, boolean>>({});
-  const [pageIndex, setPageIndex] = useState(0);
+  const [startIdx, setStartIdx] = useState(0);
 
   const deckTopRef = useRef<HTMLDivElement | null>(null);
+  const carouselRef = useRef<SlidingCardCarouselHandle | null>(null);
+  const renderSpreadSnapshotRef = useRef<() => React.ReactNode>(() => null);
   const cardsPerPage = useResponsiveCardsPerPage(1200);
 
   useEffect(() => {
@@ -82,8 +318,10 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
     } else {
       setScopeFilter('all');
     }
-    setPageIndex(0);
+    setStartIdx(0);
   }, [bank, initialChapterId, initialSectionId, initialOnlyWrong]);
+
+  const wrongIdSet = useMemo(() => new Set(progress.wrongQuestionIds), [progress.wrongQuestionIds]);
 
   const bankWrongIds = useMemo(
     () => progress.wrongQuestionIds.filter((id) => datasetIds.has(id)),
@@ -105,92 +343,244 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
       if (chapterFilter !== 'all' && q.chapterId !== chapterFilter) return false;
       if (sectionFilter && q.sectionId !== sectionFilter) return false;
       if (kindFilter !== 'all' && q.kind !== kindFilter) return false;
-      if (scopeFilter === 'wrong' && !progress.wrongQuestionIds.includes(q.id)) return false;
+      if (scopeFilter === 'wrong' && !wrongIdSet.has(q.id)) return false;
       if (scopeFilter === 'unanswered' && progress.answeredQuestions[q.id]) return false;
       return true;
     });
-  }, [dataset, chapterFilter, sectionFilter, kindFilter, scopeFilter, progress]);
+  }, [dataset, chapterFilter, sectionFilter, kindFilter, scopeFilter, wrongIdSet, progress.answeredQuestions]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredQuestions.length / cardsPerPage));
+  const maxStartIdx = Math.max(0, filteredQuestions.length - cardsPerPage);
 
-  // Reset page when filter controls change
   useEffect(() => {
-    setPageIndex(0);
+    setStartIdx(0);
   }, [chapterFilter, sectionFilter, kindFilter, scopeFilter, bank]);
 
-  // Clamp pageIndex when viewport switches 1 <-> 2 cards or when list shrinks
   useEffect(() => {
-    setPageIndex((prev) => Math.min(prev, Math.max(0, totalPages - 1)));
-  }, [totalPages]);
+    setStartIdx((prev) => Math.min(prev, maxStartIdx));
+  }, [maxStartIdx]);
 
   const scrollToDeckTop = useCallback(() => {
     if (deckTopRef.current) {
       const rect = deckTopRef.current.getBoundingClientRect();
-      if (rect.top < 72) {
+      if (rect.top < 16) {
         window.scrollTo({
-          top: Math.max(0, window.scrollY + rect.top - 80),
+          top: Math.max(0, window.scrollY + rect.top - 78),
           behavior: 'smooth',
         });
       }
     }
   }, []);
 
+  const navigateToStartIdx = useCallback(
+    (targetIdx: number) => {
+      const clamped = Math.max(0, Math.min(targetIdx, maxStartIdx));
+      if (clamped === startIdx) return;
+      const diff = clamped - startIdx;
+      const commit = () => {
+        setStartIdx(clamped);
+        scrollToDeckTop();
+      };
+      if (diff === 1) {
+        carouselRef.current?.animateStep(1, commit);
+      } else if (diff === -1) {
+        carouselRef.current?.animateStep(-1, commit);
+      } else {
+        carouselRef.current?.animateSpread(
+          diff > 0 ? 1 : -1,
+          renderSpreadSnapshotRef.current(),
+          commit
+        );
+      }
+    },
+    [maxStartIdx, startIdx, scrollToDeckTop]
+  );
+
+  const switchChapterFilterAnimated = useCallback(
+    (nextChapter: number | 'all') => {
+      if (nextChapter === chapterFilter) return;
+      const curNum = chapterFilter === 'all' ? 0 : chapterFilter;
+      const nextNum = nextChapter === 'all' ? 0 : nextChapter;
+      const dir: 1 | -1 = nextNum >= curNum ? 1 : -1;
+      const apply = () => {
+        setChapterFilter(nextChapter);
+        setSectionFilter(null);
+      };
+      if (filteredQuestions.length > 0) {
+        carouselRef.current?.animateSpread(dir, renderSpreadSnapshotRef.current(), apply);
+      } else {
+        apply();
+      }
+    },
+    [chapterFilter, filteredQuestions.length]
+  );
+
   const goPrev = useCallback(() => {
-    if (pageIndex > 0) {
-      setPageIndex((p) => p - 1);
-      scrollToDeckTop();
+    if (startIdx > 0) {
+      carouselRef.current?.animateStep(-1, () => {
+        setStartIdx((s) => Math.max(0, s - 1));
+        scrollToDeckTop();
+      });
     }
-  }, [pageIndex, scrollToDeckTop]);
+  }, [startIdx, scrollToDeckTop]);
 
   const goNext = useCallback(() => {
-    if (pageIndex < totalPages - 1) {
-      setPageIndex((p) => p + 1);
+    if (startIdx < maxStartIdx) {
+      carouselRef.current?.animateStep(1, () => {
+        setStartIdx((s) => Math.min(maxStartIdx, s + 1));
+        scrollToDeckTop();
+      });
+    }
+  }, [startIdx, maxStartIdx, scrollToDeckTop]);
+
+  const handleSwipePrev = useCallback(() => {
+    if (startIdx > 0) {
+      setStartIdx((s) => Math.max(0, s - 1));
       scrollToDeckTop();
     }
-  }, [pageIndex, totalPages, scrollToDeckTop]);
+  }, [startIdx, scrollToDeckTop]);
 
-  const { onTouchStart, onTouchEnd } = useDeckGestures({
+  const handleSwipeNext = useCallback(() => {
+    if (startIdx < maxStartIdx) {
+      setStartIdx((s) => Math.min(maxStartIdx, s + 1));
+      scrollToDeckTop();
+    }
+  }, [startIdx, maxStartIdx, scrollToDeckTop]);
+
+  useDeckKeyboardNav({
     onPrev: goPrev,
     onNext: goNext,
     enabled: filteredQuestions.length > 0,
   });
 
-  const handleChoiceClick = (q: ExamQuestion, key: string) => {
-    const isCorrect = key === q.correctAnswer;
-    onRecordAnswer(q.id, key, isCorrect);
-    setExpandedAnalysis((prev) => ({ ...prev, [q.id]: true }));
-  };
+  const handleChoiceClick = useCallback(
+    (q: ExamQuestion, key: string) => {
+      const isCorrect = key === q.correctAnswer;
+      onRecordAnswer(q.id, key, isCorrect);
+      setExpandedAnalysis((prev) => ({ ...prev, [q.id]: true }));
+    },
+    [onRecordAnswer]
+  );
 
-  const handleFillSubmit = (q: ExamQuestion, e: React.FormEvent) => {
-    e.preventDefault();
-    const raw = (fillDrafts[q.id] || '').trim();
-    if (!raw) return;
-    const norm = normalizeFillAnswer(raw);
-    const accepted = [q.correctAnswer, ...(q.acceptedAnswers || [])].map(normalizeFillAnswer);
-    const isCorrect = accepted.includes(norm);
-    onRecordAnswer(q.id, raw, isCorrect);
-    setExpandedAnalysis((prev) => ({ ...prev, [q.id]: true }));
-  };
+  const fillDraftsRef = useRef(fillDrafts);
+  fillDraftsRef.current = fillDrafts;
 
-  const kindLabel = (k: QuestionKind) => {
-    if (k === 'choice') return '单选题';
-    if (k === 'judge') return '判断题';
-    return '手算填空';
-  };
+  const handleFillSubmit = useCallback(
+    (q: ExamQuestion, e: React.FormEvent) => {
+      e.preventDefault();
+      const raw = (fillDraftsRef.current[q.id] || '').trim();
+      if (!raw) return;
+      const norm = normalizeFillAnswer(raw);
+      const accepted = [q.correctAnswer, ...(q.acceptedAnswers || [])].map(normalizeFillAnswer);
+      const isCorrect = accepted.includes(norm);
+      onRecordAnswer(q.id, raw, isCorrect);
+      setExpandedAnalysis((prev) => ({ ...prev, [q.id]: true }));
+    },
+    [onRecordAnswer]
+  );
 
-  const formatAnswerDisplay = (q: ExamQuestion, val: string) => {
-    if (q.kind === 'judge') {
-      return val === 'T' ? '正确 (T)' : val === 'F' ? '错误 (F)' : val;
-    }
-    return val;
-  };
+  const handleFillDraftChange = useCallback((questionId: string, val: string) => {
+    setFillDrafts((prev) => ({ ...prev, [questionId]: val }));
+  }, []);
 
-  const startIdx = pageIndex * cardsPerPage;
-  const visibleQuestions = filteredQuestions.slice(startIdx, startIdx + cardsPerPage);
+  const handleExpandAnalysis = useCallback((questionId: string) => {
+    setExpandedAnalysis((prev) => ({ ...prev, [questionId]: true }));
+  }, []);
+
+  const visibleQuestions = useMemo(
+    () => filteredQuestions.slice(startIdx, startIdx + cardsPerPage),
+    [filteredQuestions, startIdx, cardsPerPage]
+  );
+
   const displayRange =
     visibleQuestions.length > 1
       ? `${startIdx + 1}–${startIdx + visibleQuestions.length}`
       : `${startIdx + 1}`;
+
+  const renderQuestionNode = useCallback(
+    (q: ExamQuestion, index: number) => {
+      const record = progress.answeredQuestions[q.id];
+      return (
+        <PracticeQuestionCard
+          question={q}
+          index={index}
+          isExtra={isExtra}
+          record={record}
+          inWrongBook={wrongIdSet.has(q.id)}
+          showAnalysis={Boolean(expandedAnalysis[q.id] || record)}
+          fillDraft={fillDrafts[q.id]}
+          onChoiceClick={handleChoiceClick}
+          onFillSubmit={handleFillSubmit}
+          onFillDraftChange={handleFillDraftChange}
+          onExpandAnalysis={handleExpandAnalysis}
+          onRemoveFromWrongBook={onRemoveFromWrongBook}
+          onJumpToGuide={onJumpToGuide}
+        />
+      );
+    },
+    [
+      progress.answeredQuestions,
+      isExtra,
+      wrongIdSet,
+      expandedAnalysis,
+      fillDrafts,
+      handleChoiceClick,
+      handleFillSubmit,
+      handleFillDraftChange,
+      handleExpandAnalysis,
+      onRemoveFromWrongBook,
+      onJumpToGuide,
+    ]
+  );
+
+  // Unified flat track items with STABLE keys -> zero remounts on step!
+  const carouselItems = useMemo<CarouselItem[]>(() => {
+    const list: CarouselItem[] = [];
+    if (startIdx > 0) {
+      const prevQ = filteredQuestions[startIdx - 1];
+      if (prevQ) {
+        list.push({
+          key: prevQ.id,
+          role: 'prev',
+          node: renderQuestionNode(prevQ, startIdx - 1),
+        });
+      }
+    }
+    visibleQuestions.forEach((q, localIdx) => {
+      list.push({
+        key: q.id,
+        role: 'visible',
+        node: renderQuestionNode(q, startIdx + localIdx),
+      });
+    });
+    if (startIdx + cardsPerPage < filteredQuestions.length) {
+      const nextIdx = startIdx + cardsPerPage;
+      const nextQ = filteredQuestions[nextIdx];
+      if (nextQ) {
+        list.push({
+          key: nextQ.id,
+          role: 'next',
+          node: renderQuestionNode(nextQ, nextIdx),
+        });
+      }
+    }
+    return list;
+  }, [filteredQuestions, startIdx, cardsPerPage, visibleQuestions, renderQuestionNode]);
+
+  renderSpreadSnapshotRef.current = () => (
+    <div
+      className={
+        cardsPerPage === 2
+          ? 'grid grid-cols-2 gap-6 items-start'
+          : 'flex justify-center items-start'
+      }
+    >
+      {visibleQuestions.map((q, localIdx) => (
+        <React.Fragment key={`snap-${q.id}`}>
+          {renderQuestionNode(q, startIdx + localIdx)}
+        </React.Fragment>
+      ))}
+    </div>
+  );
 
   return (
     <div className="mx-auto max-w-[1220px] px-4 sm:px-6 py-6">
@@ -333,10 +723,7 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
         <div className="pt-2.5 border-t border-[#E2E8F0] flex items-center gap-1.5 overflow-x-auto no-scrollbar">
           <button
             type="button"
-            onClick={() => {
-              setChapterFilter('all');
-              setSectionFilter(null);
-            }}
+            onClick={() => switchChapterFilterAnimated('all')}
             className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               chapterFilter === 'all'
                 ? isExtra
@@ -351,10 +738,7 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
             <button
               key={ch.id}
               type="button"
-              onClick={() => {
-                setChapterFilter(ch.id);
-                setSectionFilter(null);
-              }}
+              onClick={() => switchChapterFilterAnimated(ch.id)}
               className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 chapterFilter === ch.id
                   ? isExtra
@@ -409,10 +793,7 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
                   <button
                     key={q.id}
                     type="button"
-                    onClick={() => {
-                      setPageIndex(Math.floor(idx / cardsPerPage));
-                      scrollToDeckTop();
-                    }}
+                    onClick={() => navigateToStartIdx(idx)}
                     className={`w-7 h-7 rounded-lg border text-[11px] font-mono tabular-nums flex items-center justify-center shrink-0 transition-all cursor-pointer ${cls}`}
                     aria-label={`跳至第 ${idx + 1} 题`}
                   >
@@ -431,12 +812,12 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
 
       {/* Top Dismissible Operation Hint Capsule */}
       <NavHintCapsule
-        desktopText="方向键切换题卡"
-        mobileText="手机 / 平板端可左右滑屏切题（宽屏双题卡，窄屏单题卡）"
+        desktopText="方向键逐题平移，切章整组滑动"
+        mobileText="手机 / 平板端可随手指左右滑屏切题（一次移动一题）"
         className="mb-4 max-w-[1140px] mx-auto"
       />
 
-      {/* Responsive 1/2 Fixed-Width Question Card Deck */}
+      {/* Zero-Remount GPU Sliding Question Carousel */}
       {filteredQuestions.length === 0 ? (
         <div className="max-w-[556px] mx-auto rounded-2xl border border-[#DCE6F1] bg-white py-14 px-6 text-center">
           <p className="text-base font-semibold text-[#1B4F72]">
@@ -464,240 +845,40 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
           </button>
         </div>
       ) : (
-        <div
-          onTouchStart={onTouchStart}
-          onTouchEnd={onTouchEnd}
-          className="touch-pan-y select-text"
-        >
-          <motion.div
-            key={`${bank}-${chapterFilter}-${kindFilter}-${scopeFilter}-${pageIndex}-${cardsPerPage}`}
-            initial={{ opacity: 0.35, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.18, ease: 'easeOut' }}
-            className={
-              cardsPerPage === 2
-                ? 'grid grid-cols-2 gap-6 items-start max-w-[1140px] mx-auto'
-                : 'flex justify-center'
-            }
-          >
-            {visibleQuestions.map((q, localIdx) => {
-              const index = startIdx + localIdx;
-              const record = progress.answeredQuestions[q.id];
-              const inWrongBook = progress.wrongQuestionIds.includes(q.id);
-              const showAnalysis = expandedAnalysis[q.id] || Boolean(record);
+        <div>
+          <SlidingCardCarousel
+            ref={carouselRef}
+            visibleCount={cardsPerPage}
+            gapPx={24}
+            className={cardsPerPage === 2 ? 'max-w-[1140px] mx-auto' : 'max-w-[556px] mx-auto'}
+            positionKey={`${bank}-${chapterFilter}-${kindFilter}-${scopeFilter}-${startIdx}-${cardsPerPage}`}
+            items={carouselItems}
+            canGoPrev={startIdx > 0}
+            canGoNext={startIdx < maxStartIdx}
+            onSwipePrev={handleSwipePrev}
+            onSwipeNext={handleSwipeNext}
+          />
 
-              return (
-                <article
-                  key={q.id}
-                  className={`w-full max-w-[556px] min-w-0 rounded-2xl border bg-white p-5 sm:p-6 ${
-                    isExtra ? 'border-[#F0D9C4]' : 'border-[#DCE6F1]'
-                  }`}
-                >
-                  {/* Quiet Metadata Header */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E2E8F0] text-xs text-[#5D6D7E]">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span
-                        className={`font-mono font-bold tabular-nums ${
-                          isExtra ? 'text-[#D35400]' : 'text-[#1B4F72]'
-                        }`}
-                      >
-                        #{String(index + 1).padStart(2, '0')}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span className={`font-semibold ${isExtra ? 'text-[#D35400]' : 'text-[#1B4F72]'}`}>
-                        {isExtra ? '讲义外拓展' : '讲义同步'}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span>第 {q.chapterId} 章</span>
-                      <span aria-hidden="true">·</span>
-                      <span>{kindLabel(q.kind)}</span>
-                      {inWrongBook && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span className="text-[#DC2626] font-semibold">错题</span>
-                        </>
-                      )}
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => onJumpToGuide(q.chapterId, q.sectionId)}
-                      className="inline-flex items-center gap-1 text-[11px] font-medium text-[#2E86C1] hover:text-[#1B4F72] transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                    >
-                      <BookOpen className="w-3.5 h-3.5" />
-                      回看讲义
-                    </button>
-                  </div>
-
-                  {/* Source line */}
-                  <div className="mt-2.5 text-[11px] text-[#64748B]">
-                    出处：{q.source} · 考点：{q.sectionTitle}
-                  </div>
-
-                  {/* Question Prompt with KaTeX */}
-                  <h3 className="mt-2.5 text-[15px] font-medium text-[#1E293B] leading-relaxed break-words indent-[2em]">
-                    <MathText text={q.prompt} />
-                  </h3>
-
-                  {/* Answer Interaction Area */}
-                  {(q.kind === 'choice' || q.kind === 'judge') && q.options ? (
-                    <div
-                      className={`mt-4 grid gap-2.5 ${
-                        q.kind === 'judge' ? 'grid-cols-2' : 'grid-cols-1'
-                      }`}
-                    >
-                      {q.options.map((opt) => {
-                        const picked = record?.userAnswer === opt.key;
-                        const isCorrectOpt = opt.key === q.correctAnswer;
-                        let stateCls =
-                          'border-[#DCE6F1] bg-[#F8FAFC] hover:border-[#2E86C1] hover:bg-[#EEF5FB] text-[#1E293B]';
-                        if (record) {
-                          if (isCorrectOpt) {
-                            stateCls = 'border-[#059669] bg-[#ECFDF5] text-[#065F46] font-medium';
-                          } else if (picked && !isCorrectOpt) {
-                            stateCls = 'border-[#DC2626] bg-[#FEF2F2] text-[#991B1B]';
-                          } else {
-                            stateCls = 'border-[#E2E8F0] bg-white text-[#64748B]';
-                          }
-                        }
-
-                        return (
-                          <button
-                            key={opt.key}
-                            type="button"
-                            onClick={() => handleChoiceClick(q, opt.key)}
-                            className={`text-left px-3.5 py-2.5 rounded-xl border text-[13.5px] transition-colors cursor-pointer flex items-start gap-2.5 ${stateCls}`}
-                          >
-                            <span className="font-mono font-semibold shrink-0">{opt.key}.</span>
-                            <span className="leading-snug min-w-0 break-words">
-                              <MathText text={opt.text} />
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <form
-                      onSubmit={(e) => handleFillSubmit(q, e)}
-                      className="mt-4 space-y-2.5"
-                    >
-                      <input
-                        type="text"
-                        value={fillDrafts[q.id] ?? record?.userAnswer ?? ''}
-                        onChange={(e) =>
-                          setFillDrafts((prev) => ({ ...prev, [q.id]: e.target.value }))
-                        }
-                        placeholder={q.placeholder || '输入你的手算答案…'}
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-[#C5D6E8] bg-[#F8FAFC] font-mono text-sm text-[#1B4F72] focus:outline-none focus:border-[#2E86C1] focus:bg-white"
-                      />
-                      <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          type="submit"
-                          className={`px-4 py-2 rounded-xl text-xs font-semibold text-white transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                            isExtra
-                              ? 'bg-[#D35400] hover:bg-[#B54700]'
-                              : 'bg-[#1B4F72] hover:bg-[#153E5B]'
-                          }`}
-                        >
-                          提交验算
-                        </button>
-                        {!showAnalysis && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setExpandedAnalysis((prev) => ({ ...prev, [q.id]: true }))
-                            }
-                            className="px-3 py-2 rounded-xl text-xs font-medium text-[#5D6D7E] hover:text-[#1B4F72] cursor-pointer"
-                          >
-                            直接看解析
-                          </button>
-                        )}
-                      </div>
-                    </form>
-                  )}
-
-                  {/* Result Feedback & Analysis */}
-                  {showAnalysis && (
-                    <div className="mt-4 pt-4 border-t border-[#E2E8F0] space-y-3">
-                      {record && (
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div
-                            className={`inline-flex items-start gap-1.5 text-xs sm:text-sm font-semibold ${
-                              record.isCorrect ? 'text-[#059669]' : 'text-[#DC2626]'
-                            }`}
-                          >
-                            {record.isCorrect ? (
-                              <>
-                                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-                                <span>
-                                  回答正确！标准答案：{formatAnswerDisplay(q, q.correctAnswer)}
-                                </span>
-                              </>
-                            ) : (
-                              <>
-                                <XCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                                <span>
-                                  回答有误（你的作答：{formatAnswerDisplay(q, record.userAnswer)}）· 标准答案：
-                                  {formatAnswerDisplay(q, q.correctAnswer)}
-                                </span>
-                              </>
-                            )}
-                          </div>
-
-                          {inWrongBook && record.isCorrect && (
-                            <button
-                              type="button"
-                              onClick={() => onRemoveFromWrongBook(q.id)}
-                              className="inline-flex items-center gap-1 text-xs font-medium text-[#059669] hover:underline cursor-pointer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                              移出错题本
-                            </button>
-                          )}
-                        </div>
-                      )}
-
-                      <p className="rounded-xl bg-[#EEF5FB] border border-[#C5D6E8] px-3.5 py-3 text-[13px] text-[#1E293B] leading-relaxed indent-[2em]">
-                        <span className="font-semibold text-[#1B4F72]">零跳步解析：</span>
-                        <MathText text={q.analysis} />
-                      </p>
-
-                      {q.pitfall && (
-                        <div className="rounded-xl bg-[#FEF5EC] border border-[#F5D6B8] px-3.5 py-2.5 text-xs text-[#7C2D12] flex items-start gap-2">
-                          <AlertTriangle className="w-4 h-4 text-[#D35400] shrink-0 mt-0.5" />
-                          <span className="leading-relaxed">
-                            <strong>命题避坑：</strong>
-                            <MathText text={q.pitfall} />
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </article>
-              );
-            })}
-          </motion.div>
-
-          {/* Bottom Deck Controls + Explicit Keyboard/Swipe Hint */}
+          {/* Bottom Deck Controls */}
           <div className="mt-7 max-w-[1140px] mx-auto space-y-3">
             <div className="rounded-2xl border border-[#DCE6F1] bg-white px-4 py-3 flex flex-wrap items-center justify-between gap-3">
               <button
                 type="button"
-                disabled={pageIndex <= 0}
+                disabled={startIdx <= 0}
                 onClick={goPrev}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border border-[#DCE6F1] bg-[#F8FAFC] text-[#1B4F72] hover:bg-[#EEF5FB] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
               >
                 <ChevronLeft className="w-4 h-4" />
-                <span>上一组题目</span>
+                <span>上一题</span>
               </button>
 
               <div className="text-xs font-mono text-[#5D6D7E] tabular-nums">
-                第 {pageIndex + 1} / {totalPages} 组 · 当前显示第 {displayRange} 题（共 {filteredQuestions.length} 题）
+                当前显示第 {displayRange} 题 / 共 {filteredQuestions.length} 题
               </div>
 
               <button
                 type="button"
-                disabled={pageIndex >= totalPages - 1}
+                disabled={startIdx >= maxStartIdx}
                 onClick={goNext}
                 className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-white disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer ${
                   isExtra
@@ -705,7 +886,7 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
                     : 'bg-[#1B4F72] hover:bg-[#153E5B]'
                 }`}
               >
-                <span>下一组题目</span>
+                <span>下一题</span>
                 <ChevronRight className="w-4 h-4" />
               </button>
             </div>

@@ -138,8 +138,8 @@ function syncViteConfig(srcPath, destPath) {
 function syncIndexHtml(srcPath, destPath) {
   let content = fs.readFileSync(srcPath, 'utf8');
   content = content.replace(
-    /(href=["'])\/(apple-touch-icon\.png|icon\.svg|pwa-[^"']+)["']/gi,
-    '$1./$2"'
+    /(href=(["']))\/(apple-touch-icon\.png|icon\.svg|pwa-[^"']+)\2/gi,
+    '$1./$3$2'
   );
   fs.writeFileSync(destPath, content, 'utf8');
 }
@@ -255,8 +255,18 @@ function main() {
     console.log('main 分支已是最新，无需推送。');
   }
 
-  logStep('6/6', '正在更新 GitHub Pages 线上站点 (gh-pages)...');
+  logStep('6/7', '正在更新 GitHub Pages 线上站点 (gh-pages)...');
   deployGhPages();
+
+  logStep('7/7', '正在刷新 Release 单文件离线版下载附件...');
+  try {
+    runWithRetry(
+      'gh release upload v2026.12.09 "standalone/index.html" --clobber',
+      rootDir
+    );
+  } catch (err) {
+    console.warn('[提示] Release 附件更新跳过或失败:', err?.message || err);
+  }
 
   console.log('\n==================================================');
   console.log('  全部同步完成！线上与离线版均已更新至最新版本');

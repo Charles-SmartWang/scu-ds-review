@@ -116,7 +116,7 @@ export default function App() {
   return (
     <div className="min-h-screen flex flex-col bg-[#F8FAFC] text-[#1E293B]">
       {/* Strict 3-Zone Top Bar Contract (4 Single-Line Nav Links) */}
-      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-[#DCE6F1]">
+      <header className="sticky top-0 z-40 bg-white border-b border-[#DCE6F1]">
         <div className="mx-auto max-w-[1220px] px-4 sm:px-6 h-15 flex items-center justify-between gap-6">
           {/* Zone 1: Brand Wordmark */}
           <button
