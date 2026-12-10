@@ -16,13 +16,13 @@ export interface CarouselItem {
 }
 
 export interface SlidingCardCarouselHandle {
-  /** Animate smoothly by 1 card width on the GPU and commit the state update on completion. */
-  animateStep: (dir: 1 | -1, onCommit: () => void) => void;
+  /** Declare an upcoming 1-card-width step immediately BEFORE committing the React state update. */
+  prepareStep: (dir: 1 | -1) => void;
   /**
-   * Animate smoothly by a full spread width (2 card widths on 2-card view,
-   * 1 card width on 1-card view) — ideal for whole-chapter or multi-card jumps.
+   * Declare an upcoming full-spread transition (2 card widths on desktop, 1 on mobile)
+   * immediately BEFORE committing the React state update (chapter switch / multi-card jump).
    */
-  animateSpread: (dir: 1 | -1, outgoingSnapshot: React.ReactNode, onCommit: () => void) => void;
+  prepareSpread: (dir: 1 | -1, outgoingSnapshot: React.ReactNode) => void;
 }
 
 interface SlidingCardCarouselProps {
@@ -36,20 +36,29 @@ interface SlidingCardCarouselProps {
   canGoPrev: boolean;
   /** Whether swiping left (to next) is allowed (next card or next chapter exists). */
   canGoNext: boolean;
-  /** Called when a finger swipe commits to previous or next. */
+  /** Called when a finger swipe commits to previous or next (must commit state synchronously). */
   onSwipePrev: () => void;
   onSwipeNext: () => void;
-  /** Changes whenever active position/deck changes so layout snaps cleanly with zero flicker. */
+  /** Changes whenever active position/deck changes so FLIP animation launches cleanly. */
   positionKey: string;
   /** Container width classes (e.g. "max-w-[1140px] mx-auto"). */
   className?: string;
+  /** Disable touch swipe gestures (e.g. while an interactive demo card is expanded). */
+  disableSwipe?: boolean;
 }
+
+type PendingTransition =
+  | { kind: 'step'; dir: 1 | -1; dragOffset: number }
+  | { kind: 'spread'; dir: 1 | -1; dragOffset: number; spreadId: number };
 
 const SLIDE_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
 const STEP_DURATION_MS = 230;
-const SPREAD_DURATION_MS = 280;
+const SPREAD_DURATION_MS = 270;
 
-function isInsideScrollableHorizontal(target: HTMLElement | null, boundary: HTMLElement | null): boolean {
+function isInsideScrollableHorizontal(
+  target: HTMLElement | null,
+  boundary: HTMLElement | null
+): boolean {
   let el = target;
   while (el && el !== boundary) {
     const tag = el.tagName;
@@ -82,24 +91,30 @@ export const SlidingCardCarousel = forwardRef<SlidingCardCarouselHandle, Sliding
       onSwipeNext,
       positionKey,
       className = '',
+      disableSwipe = false,
     },
     ref
   ) => {
-    const swipeEnabled = useTouchSwipeEnabled();
+    const touchCapable = useTouchSwipeEnabled();
+    const swipeEnabled = touchCapable && !disableSwipe;
 
     const clipRef = useRef<HTMLDivElement | null>(null);
     const measureRef = useRef<HTMLDivElement | null>(null);
     const trackRef = useRef<HTMLDivElement | null>(null);
+    const outgoingRef = useRef<HTMLDivElement | null>(null);
 
     const [viewportWidth, setViewportWidth] = useState(0);
-    const [spreadOverlay, setSpreadOverlay] = useState<{
-      dir: 1 | -1;
+    const [outgoingLayer, setOutgoingLayer] = useState<{
+      id: number;
       snapshot: React.ReactNode;
     } | null>(null);
 
-    const pendingCommitRef = useRef<(() => void) | null>(null);
+    const spreadIdCounterRef = useRef(0);
+    const pendingAnimRef = useRef<PendingTransition | null>(null);
+    const pendingTouchCarryRef = useRef<number>(0);
     const animTimerRef = useRef<number | null>(null);
     const isAnimatingRef = useRef(false);
+    const lastPositionKeyRef = useRef(positionKey);
 
     const hasPrevItem = items.some((it) => it.role === 'prev');
     const hasNextItem = items.some((it) => it.role === 'next');
@@ -115,30 +130,24 @@ export const SlidingCardCarousel = forwardRef<SlidingCardCarouselHandle, Sliding
     const baseOffset = hasPrevItem ? -stepPx : 0;
 
     const stateRef = useRef({
-      visibleCount,
-      gapPx,
       canGoPrev,
       canGoNext,
       hasPrevItem,
       hasNextItem,
       onSwipePrev,
       onSwipeNext,
-      viewportWidth,
       cardWidth,
       stepPx,
       spreadPx,
       baseOffset,
     });
     stateRef.current = {
-      visibleCount,
-      gapPx,
       canGoPrev,
       canGoNext,
       hasPrevItem,
       hasNextItem,
       onSwipePrev,
       onSwipeNext,
-      viewportWidth,
       cardWidth,
       stepPx,
       spreadPx,
@@ -166,125 +175,133 @@ export const SlidingCardCarousel = forwardRef<SlidingCardCarouselHandle, Sliding
       }
     }, []);
 
-    const setTrackTransform = useCallback((xPx: number, durationMs: number) => {
-      const track = trackRef.current;
-      if (!track) return;
-      if (durationMs <= 0) {
-        track.style.transition = 'none';
-      } else {
-        track.style.transition = `transform ${durationMs}ms ${SLIDE_EASE}`;
-      }
-      track.style.transform = `translate3d(${xPx}px, 0, 0)`;
+    const setElTransform = useCallback((el: HTMLElement | null, xPx: number, durationMs: number) => {
+      if (!el) return;
+      el.style.transition = durationMs <= 0 ? 'none' : `transform ${durationMs}ms ${SLIDE_EASE}`;
+      el.style.transform = `translate3d(${xPx}px, 0, 0)`;
     }, []);
 
-    const flushPendingCommit = useCallback(() => {
+    const finishAnimation = useCallback(() => {
       clearAnimTimer();
-      const commit = pendingCommitRef.current;
-      pendingCommitRef.current = null;
       isAnimatingRef.current = false;
-      if (commit) {
-        commit();
-      }
-    }, [clearAnimTimer]);
+      setOutgoingLayer((cur) => (cur ? null : cur));
+      setElTransform(trackRef.current, stateRef.current.baseOffset, 0);
+    }, [clearAnimTimer, setElTransform]);
 
-    // Commit immediately on real GPU transitionend (zero post-animation dead pause)
+    // Cleanly settle on real GPU transitionend
     useEffect(() => {
       const track = trackRef.current;
       if (!track) return;
       const onTransitionEnd = (e: TransitionEvent) => {
         if (e.target !== track || e.propertyName !== 'transform') return;
-        if (pendingCommitRef.current) {
-          flushPendingCommit();
-        } else if (isAnimatingRef.current) {
-          clearAnimTimer();
-          isAnimatingRef.current = false;
-          setSpreadOverlay((cur) => (cur ? null : cur));
+        if (isAnimatingRef.current) {
+          finishAnimation();
         }
       };
       track.addEventListener('transitionend', onTransitionEnd);
       return () => track.removeEventListener('transitionend', onTransitionEnd);
-    }, [clearAnimTimer, flushPendingCommit]);
-
-    // Synchronously snap track to exact resting baseOffset whenever positionKey or geometry changes
-    useLayoutEffect(() => {
-      if (spreadOverlay) return;
-      setTrackTransform(baseOffset, 0);
-      isAnimatingRef.current = false;
-    }, [positionKey, visibleCount, baseOffset, setTrackTransform, spreadOverlay]);
-
-    // Run full-spread (2-card on desktop / 1-card on mobile) chapter slide on the GPU
-    useLayoutEffect(() => {
-      if (!spreadOverlay) return;
-      const { spreadPx: sp, baseOffset: bo } = stateRef.current;
-      const distance = sp > 0 ? sp : 600;
-      const startX = spreadOverlay.dir === 1 ? bo + distance : bo - distance;
-
-      isAnimatingRef.current = true;
-      setTrackTransform(startX, 0);
-
-      // Force style flush on the single track node so startX is committed before transitioning
-      void trackRef.current?.offsetWidth;
-
-      setTrackTransform(bo, SPREAD_DURATION_MS);
-
-      clearAnimTimer();
-      animTimerRef.current = window.setTimeout(() => {
-        isAnimatingRef.current = false;
-        setSpreadOverlay(null);
-        setTrackTransform(stateRef.current.baseOffset, 0);
-      }, SPREAD_DURATION_MS + 45);
-    }, [spreadOverlay, setTrackTransform, clearAnimTimer]);
+    }, [finishAnimation]);
 
     useEffect(() => {
       return () => clearAnimTimer();
     }, [clearAnimTimer]);
 
-    const runStepAnimation = useCallback(
-      (dir: 1 | -1, onCommit: () => void, durationMs = STEP_DURATION_MS) => {
-        if (isAnimatingRef.current) {
-          flushPendingCommit();
-        }
-        const { stepPx: sp, baseOffset: bo, hasNextItem: nextReady, hasPrevItem: prevReady } =
-          stateRef.current;
+    // Synchronously run GPU FLIP transition whenever positionKey changes (runs BEFORE paint!)
+    useLayoutEffect(() => {
+      const prevKey = lastPositionKeyRef.current;
+      lastPositionKeyRef.current = positionKey;
 
-        if (sp <= 0) {
-          onCommit();
-          return;
-        }
-        const hasFlank = dir === 1 ? nextReady : prevReady;
-        if (!hasFlank) {
-          onCommit();
-          return;
-        }
+      const pending = pendingAnimRef.current;
+      pendingAnimRef.current = null;
+      const { stepPx: sp, spreadPx: fullSp, baseOffset: bo } = stateRef.current;
 
-        isAnimatingRef.current = true;
-        pendingCommitRef.current = onCommit;
-        const targetX = dir === 1 ? bo - sp : bo + sp;
-        setTrackTransform(targetX, durationMs);
+      // Initial mount or non-animated state change -> snap immediately to resting baseOffset
+      if (prevKey === positionKey || !pending || (sp <= 0 && fullSp <= 0)) {
+        clearAnimTimer();
+        isAnimatingRef.current = false;
+        setOutgoingLayer((cur) => (cur ? null : cur));
+        setElTransform(trackRef.current, bo, 0);
+        return;
+      }
+
+      if (pending.kind === 'step' && sp > 0) {
+        // Place track at previous visual position, flush style, then glide to resting baseOffset
+        const fromX = bo + (pending.dir === 1 ? sp : -sp) + pending.dragOffset;
+        const remainRatio = Math.max(
+          0.3,
+          Math.min(1, Math.abs(bo - fromX) / Math.max(1, sp))
+        );
+        const duration = Math.round(
+          Math.max(135, Math.min(STEP_DURATION_MS, STEP_DURATION_MS * remainRatio))
+        );
 
         clearAnimTimer();
+        isAnimatingRef.current = true;
+        setOutgoingLayer((cur) => (cur ? null : cur));
+
+        setElTransform(trackRef.current, fromX, 0);
+        void trackRef.current?.offsetWidth;
+        setElTransform(trackRef.current, bo, duration);
+
         animTimerRef.current = window.setTimeout(() => {
-          flushPendingCommit();
-        }, durationMs + 45);
-      },
-      [clearAnimTimer, flushPendingCommit, setTrackTransform]
-    );
+          finishAnimation();
+        }, duration + 45);
+        return;
+      }
+
+      if (pending.kind === 'spread' && fullSp > 0) {
+        // Outgoing snapshot sits on an independent sibling layer (0 -> ±fullSp),
+        // completely decoupled from trackRef's baseOffset!
+        const carry = pending.dragOffset;
+        const trackFromX = bo + (pending.dir === 1 ? fullSp : -fullSp) + carry;
+        const outToX = pending.dir === 1 ? -fullSp : fullSp;
+
+        clearAnimTimer();
+        isAnimatingRef.current = true;
+
+        setElTransform(outgoingRef.current, carry, 0);
+        setElTransform(trackRef.current, trackFromX, 0);
+        void trackRef.current?.offsetWidth;
+
+        setElTransform(outgoingRef.current, outToX, SPREAD_DURATION_MS);
+        setElTransform(trackRef.current, bo, SPREAD_DURATION_MS);
+
+        animTimerRef.current = window.setTimeout(() => {
+          finishAnimation();
+        }, SPREAD_DURATION_MS + 50);
+        return;
+      }
+
+      // Fallback snap
+      clearAnimTimer();
+      isAnimatingRef.current = false;
+      setElTransform(trackRef.current, bo, 0);
+    }, [positionKey, clearAnimTimer, finishAnimation, setElTransform]);
+
+    // Keep resting track aligned if viewport width or visibleCount resizes while idle
+    useLayoutEffect(() => {
+      if (isAnimatingRef.current) return;
+      setElTransform(trackRef.current, baseOffset, 0);
+    }, [baseOffset, visibleCount, viewportWidth, setElTransform]);
 
     useImperativeHandle(
       ref,
       () => ({
-        animateStep: (dir, onCommit) => {
-          runStepAnimation(dir, onCommit);
+        prepareStep: (dir) => {
+          const carry = pendingTouchCarryRef.current;
+          pendingTouchCarryRef.current = 0;
+          pendingAnimRef.current = { kind: 'step', dir, dragOffset: carry };
+          setOutgoingLayer((cur) => (cur ? null : cur));
         },
-        animateSpread: (dir, outgoingSnapshot, onCommit) => {
-          if (isAnimatingRef.current) {
-            flushPendingCommit();
-          }
-          setSpreadOverlay({ dir, snapshot: outgoingSnapshot });
-          onCommit();
+        prepareSpread: (dir, outgoingSnapshot) => {
+          const carry = pendingTouchCarryRef.current;
+          pendingTouchCarryRef.current = 0;
+          const id = ++spreadIdCounterRef.current;
+          pendingAnimRef.current = { kind: 'spread', dir, dragOffset: carry, spreadId: id };
+          setOutgoingLayer({ id, snapshot: outgoingSnapshot });
         },
       }),
-      [runStepAnimation, flushPendingCommit]
+      []
     );
 
     // Touch-only 1:1 finger-tracking swipe gestures (completely disabled on fine-pointer desktop)
@@ -303,7 +320,7 @@ export const SlidingCardCarousel = forwardRef<SlidingCardCarouselHandle, Sliding
       const onTouchStart = (e: TouchEvent) => {
         if (e.touches.length !== 1) return;
         if (isAnimatingRef.current) {
-          flushPendingCommit();
+          finishAnimation();
         }
         const target = e.target as HTMLElement | null;
         ignored = isInsideScrollableHorizontal(target, container);
@@ -354,16 +371,16 @@ export const SlidingCardCarousel = forwardRef<SlidingCardCarouselHandle, Sliding
 
           let effectiveDx: number;
           if (!canMove) {
-            effectiveDx = Math.sign(dx) * Math.min(54, Math.abs(dx) * 0.2);
+            effectiveDx = Math.sign(dx) * Math.min(44, Math.abs(dx) * 0.18);
           } else if (!hasFlank) {
-            effectiveDx = Math.sign(dx) * Math.min(110, Math.abs(dx) * 0.48);
+            effectiveDx = Math.sign(dx) * Math.min(115, Math.abs(dx) * 0.48);
           } else {
-            const maxDrag = Math.max(sp * 1.06, 120);
+            const maxDrag = Math.max(sp * 1.04, 120);
             effectiveDx = Math.max(-maxDrag, Math.min(maxDrag, dx));
           }
 
           lastDx = effectiveDx;
-          setTrackTransform(bo + effectiveDx, 0);
+          setElTransform(trackRef.current, bo + effectiveDx, 0);
         }
       };
 
@@ -379,7 +396,6 @@ export const SlidingCardCarousel = forwardRef<SlidingCardCarouselHandle, Sliding
 
         const {
           cardWidth: cw,
-          stepPx: sp,
           baseOffset: bo,
           canGoNext: nextOk,
           canGoPrev: prevOk,
@@ -391,47 +407,37 @@ export const SlidingCardCarousel = forwardRef<SlidingCardCarouselHandle, Sliding
 
         const elapsed = Math.max(16, Date.now() - startTime);
         const velocity = Math.abs(lastDx) / elapsed;
-        const distThreshold = Math.min(Math.max(cw * 0.22, 54), 110);
+        const distThreshold = Math.min(Math.max(cw * 0.22, 52), 108);
         const shouldCommit =
           Math.abs(lastDx) > distThreshold || (Math.abs(lastDx) > 26 && velocity > 0.36);
 
         if (shouldCommit && lastDx < 0 && nextOk) {
-          if (hasNext && sp > 0) {
-            const remainRatio = Math.max(0.25, Math.min(1, 1 - Math.abs(lastDx) / sp));
-            const duration = Math.round(Math.max(140, Math.min(230, STEP_DURATION_MS * remainRatio)));
-            isAnimatingRef.current = true;
-            pendingCommitRef.current = commitNext;
-            setTrackTransform(bo - sp, duration);
-            clearAnimTimer();
-            animTimerRef.current = window.setTimeout(() => {
-              flushPendingCommit();
-            }, duration + 45);
+          if (hasNext) {
+            pendingAnimRef.current = { kind: 'step', dir: 1, dragOffset: lastDx };
           } else {
-            setTrackTransform(bo, 0);
-            commitNext();
+            pendingTouchCarryRef.current = lastDx;
           }
+          commitNext();
           return;
         }
 
         if (shouldCommit && lastDx > 0 && prevOk) {
-          if (hasPrev && sp > 0) {
-            const remainRatio = Math.max(0.25, Math.min(1, 1 - Math.abs(lastDx) / sp));
-            const duration = Math.round(Math.max(140, Math.min(230, STEP_DURATION_MS * remainRatio)));
-            isAnimatingRef.current = true;
-            pendingCommitRef.current = commitPrev;
-            setTrackTransform(bo + sp, duration);
-            clearAnimTimer();
-            animTimerRef.current = window.setTimeout(() => {
-              flushPendingCommit();
-            }, duration + 45);
+          if (hasPrev) {
+            pendingAnimRef.current = { kind: 'step', dir: -1, dragOffset: lastDx };
           } else {
-            setTrackTransform(bo, 0);
-            commitPrev();
+            pendingTouchCarryRef.current = lastDx;
           }
+          commitPrev();
           return;
         }
 
-        setTrackTransform(bo, 200);
+        // Did not reach commit threshold -> spring gently back to resting position
+        isAnimatingRef.current = true;
+        setElTransform(trackRef.current, bo, 200);
+        clearAnimTimer();
+        animTimerRef.current = window.setTimeout(() => {
+          finishAnimation();
+        }, 230);
       };
 
       container.addEventListener('touchstart', onTouchStart, { passive: true });
@@ -445,7 +451,7 @@ export const SlidingCardCarousel = forwardRef<SlidingCardCarouselHandle, Sliding
         container.removeEventListener('touchend', finishGesture);
         container.removeEventListener('touchcancel', finishGesture);
       };
-    }, [swipeEnabled, clearAnimTimer, flushPendingCommit, setTrackTransform]);
+    }, [swipeEnabled, clearAnimTimer, finishAnimation, setElTransform]);
 
     const itemWidthStyle: React.CSSProperties =
       cardWidth > 0
@@ -463,33 +469,25 @@ export const SlidingCardCarousel = forwardRef<SlidingCardCarouselHandle, Sliding
             swipeEnabled ? 'touch-pan-y' : ''
           } select-text`}
         >
-          <div ref={measureRef} className="w-full">
+          <div ref={measureRef} className="relative w-full">
+            {/* Independent Outgoing Spread Layer (sibling of trackRef -> zero baseOffset coupling!) */}
+            {outgoingLayer && (
+              <div
+                ref={outgoingRef}
+                key={`out-${outgoingLayer.id}`}
+                aria-hidden="true"
+                className="pointer-events-none select-none absolute top-0 left-0 w-full z-10 will-change-transform [backface-visibility:hidden] [contain:layout_style]"
+              >
+                {outgoingLayer.snapshot}
+              </div>
+            )}
+
+            {/* Unified stable-key flex track: staying cards NEVER unmount or remount! */}
             <div
               ref={trackRef}
               className="relative flex items-start will-change-transform [backface-visibility:hidden]"
               style={{ gap: `${gapPx}px` }}
             >
-              {/* Outgoing full-spread snapshot (2 cards desktop / 1 card mobile) during chapter switches */}
-              {spreadOverlay && spreadPx > 0 && viewportWidth > 0 && (
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none select-none [contain:layout_style]"
-                  style={{
-                    position: 'absolute',
-                    top: 0,
-                    width: `${viewportWidth}px`,
-                    left: `${
-                      spreadOverlay.dir === 1
-                        ? -baseOffset - spreadPx
-                        : -baseOffset + spreadPx
-                    }px`,
-                  }}
-                >
-                  {spreadOverlay.snapshot}
-                </div>
-              )}
-
-              {/* Unified stable-key flex track: staying cards NEVER unmount or remount! */}
               {items.map((item) => {
                 const isFlank = item.role !== 'visible';
                 return (
@@ -500,7 +498,7 @@ export const SlidingCardCarousel = forwardRef<SlidingCardCarouselHandle, Sliding
                     className={
                       isFlank
                         ? `max-h-0 overflow-visible pointer-events-none select-none [contain:layout_style] ${
-                            spreadOverlay ? 'invisible' : ''
+                            outgoingLayer ? 'invisible' : ''
                           }`
                         : '[contain:layout_style]'
                     }

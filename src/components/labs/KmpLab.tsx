@@ -4,6 +4,7 @@ import { CheckCircle2, RotateCcw, XCircle } from 'lucide-react';
 import { computeKmpNext, simulateBfMatch, simulateKmpMatch } from '../../utils/algoEngines';
 import { PlaybackBar } from '../PlaybackBar';
 import { MathFormula } from '../MathText';
+import { getWideSplitClass, useDemoExpanded } from '../DemoStageContext';
 
 interface KmpLabProps {
   onComplete: () => void;
@@ -17,6 +18,7 @@ const PRESETS = [
 ];
 
 export const KmpLab: React.FC<KmpLabProps> = ({ onComplete }) => {
+  const isExpanded = useDemoExpanded();
   const [text, setText] = useState(PRESETS[0].text);
   const [pattern, setPattern] = useState(PRESETS[0].pattern);
   const [mode, setMode] = useState<'bf' | 'kmp' | 'quiz'>('kmp');
@@ -151,7 +153,7 @@ export const KmpLab: React.FC<KmpLabProps> = ({ onComplete }) => {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 @[640px]:grid-cols-2 gap-4">
           <label className="block">
             <span className="text-xs font-medium text-[#5D6D7E]">模式串 P（0-indexed，最长 14 字符）</span>
             <input
@@ -183,7 +185,7 @@ export const KmpLab: React.FC<KmpLabProps> = ({ onComplete }) => {
         </div>
 
         {/* Side-by-side Live Cost Comparison Strip */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1 text-xs">
+        <div className="grid grid-cols-1 @[560px]:grid-cols-2 gap-2.5 pt-1 text-xs">
           <div
             className={`rounded-lg border px-3.5 py-2 flex items-center justify-between ${
               mode === 'bf' ? 'bg-[#FEF2F2] border-[#FCA5A5] text-[#991B1B]' : 'bg-[#F8FAFC] border-[#E2E8F0] text-[#475569]'
@@ -517,16 +519,36 @@ export const KmpLab: React.FC<KmpLabProps> = ({ onComplete }) => {
                 </div>
               </div>
 
-              <div
-                className={`rounded-lg px-4 py-3 text-sm font-medium border ${
-                  currentStep.status === 'found'
-                    ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]'
-                    : currentStep.status === 'mismatch'
-                      ? 'bg-[#FEF5EC] border-[#F5D6B8] text-[#9A3412]'
-                      : 'bg-[#EEF5FB] border-[#C5D6E8] text-[#1B4F72]'
-                }`}
-              >
-                {currentStep.desc}
+              <div className={getWideSplitClass(isExpanded)}>
+                <div
+                  className={`rounded-lg px-4 py-3 text-sm font-medium border leading-relaxed ${
+                    currentStep.status === 'found'
+                      ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]'
+                      : currentStep.status === 'mismatch'
+                        ? 'bg-[#FEF5EC] border-[#F5D6B8] text-[#9A3412]'
+                        : 'bg-[#EEF5FB] border-[#C5D6E8] text-[#1B4F72]'
+                  }`}
+                >
+                  {currentStep.desc}
+                </div>
+
+                {isExpanded && (
+                  <div className="rounded-lg border border-[#DCE6F1] bg-[#F8FAFC] px-3.5 py-2.5 text-xs font-mono text-[#334155] space-y-1.5 tabular-nums">
+                    <div className="font-sans font-semibold text-[#1B4F72]">
+                      当前指针与 {mode === 'kmp' ? 'next[] 速查' : '回溯状态'}
+                    </div>
+                    <div>
+                      i = <strong className="text-[#1B4F72]">{currentStep.i}</strong> · j ={' '}
+                      <strong className="text-[#D35400]">{currentStep.j}</strong> · 对齐偏移 ={' '}
+                      <strong>{currentStep.alignOffset}</strong>
+                    </div>
+                    {mode === 'kmp' && (
+                      <div className="text-[11px] text-[#5D6D7E] break-all">
+                        next = [{next.join(', ')}]
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             </>
           )}

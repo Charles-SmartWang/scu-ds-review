@@ -9,6 +9,7 @@ import {
 } from '../../utils/algoEngines';
 import { PlaybackBar } from '../PlaybackBar';
 import { MathFormula, MathText } from '../MathText';
+import { getWideSplitClass, useDemoExpanded } from '../DemoStageContext';
 
 interface SortLabProps {
   onComplete: () => void;
@@ -17,6 +18,7 @@ interface SortLabProps {
 type SortSubMode = 'quicksort' | 'merge' | 'shell' | 'heap' | 'radix';
 
 export const SortLab: React.FC<SortLabProps> = ({ onComplete }) => {
+  const isExpanded = useDemoExpanded();
   const [subMode, setSubMode] = useState<SortSubMode>('quicksort');
 
   // QuickSort state
@@ -137,57 +139,71 @@ export const SortLab: React.FC<SortLabProps> = ({ onComplete }) => {
             label="快速排序动画进度"
           />
 
-          {/* Animated Proportional Bar Chart + Array Stage */}
-          <div className="overflow-x-auto rounded-lg bg-[#F8FAFC] border border-[#DCE6F1] p-5">
-            <div className="mb-4 flex flex-wrap items-center gap-4 text-xs font-mono">
-              <span className="font-semibold text-[#D35400]">枢轴 pivot = {curQs.pivot}</span>
-              <span className="text-[#1B4F72]">low = {curQs.low}</span>
-              <span className="text-[#2E86C1]">high = {curQs.high}</span>
-              <span className="text-[#5D6D7E]">坑位 pit = [{curQs.pitIndex}]</span>
-            </div>
+          <div className={getWideSplitClass(isExpanded)}>
+            {/* Animated Proportional Bar Chart + Array Stage */}
+            <div className="overflow-x-auto rounded-lg bg-[#F8FAFC] border border-[#DCE6F1] p-5">
+              <div className="mb-4 flex flex-wrap items-center gap-4 text-xs font-mono">
+                <span className="font-semibold text-[#D35400]">枢轴 pivot = {curQs.pivot}</span>
+                <span className="text-[#1B4F72]">low = {curQs.low}</span>
+                <span className="text-[#2E86C1]">high = {curQs.high}</span>
+                <span className="text-[#5D6D7E]">坑位 pit = [{curQs.pitIndex}]</span>
+              </div>
 
-            <div className="flex items-end gap-2.5 h-[195px] pt-6 pb-2 font-mono tabular-nums">
-              {curQs.arr.map((val, idx) => {
-                const isPit = val === null;
-                const isDonePivot = curQs.phase === 'done' && idx === curQs.low;
-                const isLow = idx === curQs.low;
-                const isHigh = idx === curQs.high;
-                const heightPct = isPit ? 18 : Math.max(18, Math.round((Math.abs(val) / qsMax) * 100));
+              <div
+                className={`flex items-end gap-2 pt-6 pb-2 font-mono tabular-nums ${
+                  isExpanded ? 'h-[225px]' : 'h-[195px]'
+                }`}
+              >
+                {curQs.arr.map((val, idx) => {
+                  const isPit = val === null;
+                  const isDonePivot = curQs.phase === 'done' && idx === curQs.low;
+                  const isLow = idx === curQs.low;
+                  const isHigh = idx === curQs.high;
+                  const heightPct = isPit ? 18 : Math.max(18, Math.round((Math.abs(val) / qsMax) * 100));
 
-                return (
-                  <div key={idx} className="flex flex-col items-center justify-end h-full w-12 shrink-0">
-                    <motion.div
-                      animate={{ height: `${heightPct}%` }}
-                      transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-                      className={`w-10 rounded-t-md flex items-start justify-center pt-1.5 text-xs font-bold border-2 ${
-                        isDonePivot
-                          ? 'bg-[#ECFDF5] border-[#059669] text-[#065F46]'
-                          : isPit
-                            ? 'bg-[#FEF5EC] border-dashed border-[#D35400] text-[#D35400]'
-                            : 'bg-[#EEF5FB] border-[#2E86C1] text-[#1B4F72]'
-                      }`}
-                    >
-                      {isPit ? '坑' : val}
-                    </motion.div>
-                    <span className="text-[10px] text-[#94A3B8] mt-1">[{idx}]</span>
-                    <div className="h-4 text-[10px] font-bold flex items-center gap-1">
-                      {isLow && <span className="text-[#1B4F72]">L</span>}
-                      {isHigh && <span className="text-[#D35400]">H</span>}
+                  return (
+                    <div key={idx} className="flex flex-col items-center justify-end h-full w-11 shrink-0">
+                      <motion.div
+                        animate={{ height: `${heightPct}%` }}
+                        transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+                        className={`w-9 rounded-t-md flex items-start justify-center pt-1.5 text-xs font-bold border-2 ${
+                          isDonePivot
+                            ? 'bg-[#ECFDF5] border-[#059669] text-[#065F46]'
+                            : isPit
+                              ? 'bg-[#FEF5EC] border-dashed border-[#D35400] text-[#D35400]'
+                              : 'bg-[#EEF5FB] border-[#2E86C1] text-[#1B4F72]'
+                        }`}
+                      >
+                        {isPit ? '坑' : val}
+                      </motion.div>
+                      <span className="text-[10px] text-[#94A3B8] mt-1">[{idx}]</span>
+                      <div className="h-4 text-[10px] font-bold flex items-center gap-1">
+                        {isLow && <span className="text-[#1B4F72]">L</span>}
+                        {isHigh && <span className="text-[#D35400]">H</span>}
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
-          </div>
 
-          <div
-            className={`rounded-lg px-4 py-3 text-sm font-medium border ${
-              curQs.phase === 'done'
-                ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]'
-                : 'bg-[#EEF5FB] border-[#C5D6E8] text-[#1B4F72]'
-            }`}
-          >
-            {curQs.desc}
+            <div className="space-y-3">
+              <div
+                className={`rounded-lg px-4 py-3 text-sm font-medium border leading-relaxed ${
+                  curQs.phase === 'done'
+                    ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]'
+                    : 'bg-[#EEF5FB] border-[#C5D6E8] text-[#1B4F72]'
+                }`}
+              >
+                {curQs.desc}
+              </div>
+              <div className="rounded-lg border border-[#DCE6F1] bg-[#F8FAFC] p-3.5 text-xs text-[#475569] space-y-1.5">
+                <div className="font-semibold text-[#1B4F72]">挖坑填数法手算要点</div>
+                <p>• 首元素取出作 pivot，左侧留出初始坑位。</p>
+                <p>• high 从右往左找 &lt; pivot 填入左坑；low 从左往右找 &gt; pivot 填入右坑。</p>
+                <p>• 相遇时将 pivot 填入最终坑位，一趟确定一个枢轴最终位置。</p>
+              </div>
+            </div>
           </div>
         </div>
       )}
@@ -222,58 +238,64 @@ export const SortLab: React.FC<SortLabProps> = ({ onComplete }) => {
             label="二路归并动画进度"
           />
 
-          <div className="overflow-x-auto rounded-lg bg-[#F8FAFC] border border-[#DCE6F1] p-5">
-            <div className="mb-3 flex flex-wrap items-center gap-4 text-xs font-mono">
-              <span className="text-[#1B4F72] font-semibold">
-                当前活跃区间：[{curMerge.activeRange[0]} .. {curMerge.activeRange[1]}]
-              </span>
-              {curMerge.mid !== undefined && (
-                <span className="text-[#D35400]">中点 mid = {curMerge.mid}</span>
-              )}
-              <span className="text-[#059669]">
-                绿色柱 = 刚完成合并的有序段
-              </span>
+          <div className={getWideSplitClass(isExpanded)}>
+            <div className="overflow-x-auto rounded-lg bg-[#F8FAFC] border border-[#DCE6F1] p-5">
+              <div className="mb-3 flex flex-wrap items-center gap-4 text-xs font-mono">
+                <span className="text-[#1B4F72] font-semibold">
+                  当前活跃区间：[{curMerge.activeRange[0]} .. {curMerge.activeRange[1]}]
+                </span>
+                {curMerge.mid !== undefined && (
+                  <span className="text-[#D35400]">中点 mid = {curMerge.mid}</span>
+                )}
+                <span className="text-[#059669]">
+                  绿色柱 = 刚完成合并的有序段
+                </span>
+              </div>
+
+              <div
+                className={`flex items-end gap-2.5 pt-5 pb-1 font-mono tabular-nums ${
+                  isExpanded ? 'h-[215px]' : 'h-[185px]'
+                }`}
+              >
+                {curMerge.arr.map((val, idx) => {
+                  const inRange = idx >= curMerge.activeRange[0] && idx <= curMerge.activeRange[1];
+                  const isMerged = curMerge.mergedIndices.includes(idx);
+                  const isLeftHalf = inRange && curMerge.mid !== undefined && idx <= curMerge.mid;
+                  const heightPct = Math.max(18, Math.round((Math.abs(val) / mergeMax) * 100));
+
+                  return (
+                    <div key={idx} className="flex flex-col items-center justify-end h-full w-11 shrink-0">
+                      <motion.div
+                        animate={{ height: `${heightPct}%` }}
+                        transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+                        className={`w-9 rounded-t-md flex items-start justify-center pt-1.5 text-xs font-bold border-2 ${
+                          isMerged
+                            ? 'bg-[#ECFDF5] border-[#059669] text-[#065F46]'
+                            : isLeftHalf
+                              ? 'bg-[#EEF5FB] border-[#1B4F72] text-[#1B4F72]'
+                              : inRange
+                                ? 'bg-[#FEF5EC] border-[#D35400] text-[#D35400]'
+                                : 'bg-white border-[#CBD5E1] text-[#94A3B8]'
+                        }`}
+                      >
+                        {val}
+                      </motion.div>
+                      <span className="text-[10px] text-[#94A3B8] mt-1">[{idx}]</span>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
 
-            <div className="flex items-end gap-2.5 h-[185px] pt-5 pb-1 font-mono tabular-nums">
-              {curMerge.arr.map((val, idx) => {
-                const inRange = idx >= curMerge.activeRange[0] && idx <= curMerge.activeRange[1];
-                const isMerged = curMerge.mergedIndices.includes(idx);
-                const isLeftHalf = inRange && curMerge.mid !== undefined && idx <= curMerge.mid;
-                const heightPct = Math.max(18, Math.round((Math.abs(val) / mergeMax) * 100));
-
-                return (
-                  <div key={idx} className="flex flex-col items-center justify-end h-full w-12 shrink-0">
-                    <motion.div
-                      animate={{ height: `${heightPct}%` }}
-                      transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-                      className={`w-10 rounded-t-md flex items-start justify-center pt-1.5 text-xs font-bold border-2 ${
-                        isMerged
-                          ? 'bg-[#ECFDF5] border-[#059669] text-[#065F46]'
-                          : isLeftHalf
-                            ? 'bg-[#EEF5FB] border-[#1B4F72] text-[#1B4F72]'
-                            : inRange
-                              ? 'bg-[#FEF5EC] border-[#D35400] text-[#D35400]'
-                              : 'bg-white border-[#CBD5E1] text-[#94A3B8]'
-                      }`}
-                    >
-                      {val}
-                    </motion.div>
-                    <span className="text-[10px] text-[#94A3B8] mt-1">[{idx}]</span>
-                  </div>
-                );
-              })}
+            <div
+              className={`rounded-lg px-4 py-3.5 text-sm font-medium border leading-relaxed ${
+                curMerge.phase === 'done'
+                  ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]'
+                  : 'bg-[#EEF5FB] border-[#C5D6E8] text-[#1B4F72]'
+              }`}
+            >
+              <MathText text={curMerge.desc} />
             </div>
-          </div>
-
-          <div
-            className={`rounded-lg px-4 py-3 text-sm font-medium border ${
-              curMerge.phase === 'done'
-                ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]'
-                : 'bg-[#EEF5FB] border-[#C5D6E8] text-[#1B4F72]'
-            }`}
-          >
-            <MathText text={curMerge.desc} />
           </div>
         </div>
       )}
@@ -308,51 +330,57 @@ export const SortLab: React.FC<SortLabProps> = ({ onComplete }) => {
             label="希尔排序动画进度"
           />
 
-          <div className="overflow-x-auto rounded-lg bg-[#F8FAFC] border border-[#DCE6F1] p-5">
-            <div className="mb-3 flex flex-wrap items-center gap-4 text-xs font-mono">
-              <span className="font-bold text-[#D35400]">当前步长增量 d = {curShell.gap}</span>
-              <span className="text-[#1B4F72]">蓝色 = 同组（相距 d）元素</span>
-              <span className="text-[#D35400]">橙色 = 发生插入前移</span>
+          <div className={getWideSplitClass(isExpanded)}>
+            <div className="overflow-x-auto rounded-lg bg-[#F8FAFC] border border-[#DCE6F1] p-5">
+              <div className="mb-3 flex flex-wrap items-center gap-4 text-xs font-mono">
+                <span className="font-bold text-[#D35400]">当前步长增量 d = {curShell.gap}</span>
+                <span className="text-[#1B4F72]">蓝色 = 同组（相距 d）元素</span>
+                <span className="text-[#D35400]">橙色 = 发生插入前移</span>
+              </div>
+
+              <div
+                className={`flex items-end gap-2 pt-5 pb-1 font-mono tabular-nums ${
+                  isExpanded ? 'h-[215px]' : 'h-[185px]'
+                }`}
+              >
+                {curShell.arr.map((val, idx) => {
+                  const isMoved = curShell.movedIndices.includes(idx);
+                  const inGroup = curShell.groupIndices.includes(idx);
+                  const heightPct = Math.max(18, Math.round((Math.abs(val) / shellMax) * 100));
+
+                  return (
+                    <div key={idx} className="flex flex-col items-center justify-end h-full w-11 shrink-0">
+                      <motion.div
+                        animate={{ height: `${heightPct}%` }}
+                        transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+                        className={`w-9 rounded-t-md flex items-start justify-center pt-1.5 text-xs font-bold border-2 ${
+                          curShell.phase === 'done'
+                            ? 'bg-[#ECFDF5] border-[#059669] text-[#065F46]'
+                            : isMoved
+                              ? 'bg-[#FEF5EC] border-[#D35400] text-[#D35400]'
+                              : inGroup
+                                ? 'bg-[#EEF5FB] border-[#2E86C1] text-[#1B4F72]'
+                                : 'bg-white border-[#CBD5E1] text-[#64748B]'
+                        }`}
+                      >
+                        {val}
+                      </motion.div>
+                      <span className="text-[10px] text-[#94A3B8] mt-1">[{idx}]</span>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
 
-            <div className="flex items-end gap-2.5 h-[185px] pt-5 pb-1 font-mono tabular-nums">
-              {curShell.arr.map((val, idx) => {
-                const isMoved = curShell.movedIndices.includes(idx);
-                const inGroup = curShell.groupIndices.includes(idx);
-                const heightPct = Math.max(18, Math.round((Math.abs(val) / shellMax) * 100));
-
-                return (
-                  <div key={idx} className="flex flex-col items-center justify-end h-full w-12 shrink-0">
-                    <motion.div
-                      animate={{ height: `${heightPct}%` }}
-                      transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-                      className={`w-10 rounded-t-md flex items-start justify-center pt-1.5 text-xs font-bold border-2 ${
-                        curShell.phase === 'done'
-                          ? 'bg-[#ECFDF5] border-[#059669] text-[#065F46]'
-                          : isMoved
-                            ? 'bg-[#FEF5EC] border-[#D35400] text-[#D35400]'
-                            : inGroup
-                              ? 'bg-[#EEF5FB] border-[#2E86C1] text-[#1B4F72]'
-                              : 'bg-white border-[#CBD5E1] text-[#64748B]'
-                      }`}
-                    >
-                      {val}
-                    </motion.div>
-                    <span className="text-[10px] text-[#94A3B8] mt-1">[{idx}]</span>
-                  </div>
-                );
-              })}
+            <div
+              className={`rounded-lg px-4 py-3.5 text-sm font-medium border leading-relaxed ${
+                curShell.phase === 'done'
+                  ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]'
+                  : 'bg-[#EEF5FB] border-[#C5D6E8] text-[#1B4F72]'
+              }`}
+            >
+              <MathText text={curShell.desc} />
             </div>
-          </div>
-
-          <div
-            className={`rounded-lg px-4 py-3 text-sm font-medium border ${
-              curShell.phase === 'done'
-                ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]'
-                : 'bg-[#EEF5FB] border-[#C5D6E8] text-[#1B4F72]'
-            }`}
-          >
-            <MathText text={curShell.desc} />
           </div>
         </div>
       )}
@@ -380,9 +408,12 @@ export const SortLab: React.FC<SortLabProps> = ({ onComplete }) => {
             label="建堆动画进度"
           />
 
-          <div className="grid grid-cols-1 gap-4 items-center">
+          <div className={getWideSplitClass(isExpanded)}>
             <div className="rounded-lg bg-[#F8FAFC] border border-[#DCE6F1] overflow-hidden">
-              <svg viewBox="0 0 520 255" className="w-full h-auto max-h-[250px]">
+              <svg
+                viewBox="0 0 520 255"
+                className={`w-full h-auto ${isExpanded ? 'max-h-[370px]' : 'max-h-[250px]'}`}
+              >
                 {curHeap.arr.map((_, idx) => {
                   const nodeNum = idx + 1;
                   const parentNum = Math.floor(nodeNum / 2);
@@ -497,7 +528,11 @@ export const SortLab: React.FC<SortLabProps> = ({ onComplete }) => {
             label="基数排序趟次进度"
           />
 
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 font-mono text-xs tabular-nums">
+          <div
+            className={`grid grid-cols-2 @[440px]:grid-cols-5 ${
+              isExpanded ? '@[920px]:grid-cols-10' : ''
+            } gap-2.5 font-mono text-xs tabular-nums`}
+          >
             {curRadix.buckets.map((b, digit) => (
               <div
                 key={digit}

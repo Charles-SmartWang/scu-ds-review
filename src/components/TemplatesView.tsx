@@ -24,7 +24,7 @@ import {
   SlidingCardCarousel,
   SlidingCardCarouselHandle,
 } from './SlidingCardCarousel';
-import { useDeckKeyboardNav } from '../hooks/useCardDeckNavigation';
+import { scrollToCardsTop, useDeckKeyboardNav } from '../hooks/useCardDeckNavigation';
 
 interface TemplatesViewProps {
   initialTemplateId: string | null;
@@ -464,6 +464,7 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
   const [checked, setChecked] = useState(false);
   const [revealedHints, setRevealedHints] = useState<Record<string, boolean>>({});
 
+  const cardsAnchorRef = useRef<HTMLDivElement | null>(null);
   const carouselRef = useRef<SlidingCardCarouselHandle | null>(null);
   const renderSnapshotRef = useRef<() => React.ReactNode>(() => null);
 
@@ -501,9 +502,12 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
   }, []);
 
   const commitSelectTemplate = useCallback(
-    (id: string) => {
+    (id: string, shouldScroll = true) => {
       setSelectedId(id);
       resetLocalState();
+      if (shouldScroll) {
+        scrollToCardsTop(cardsAnchorRef.current, 10);
+      }
     },
     [resetLocalState]
   );
@@ -513,16 +517,13 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
       if (current && id === current.id) return;
       const diff = targetIdx - activeIndex;
       if (diff === 1) {
-        carouselRef.current?.animateStep(1, () => commitSelectTemplate(id));
+        carouselRef.current?.prepareStep(1);
       } else if (diff === -1) {
-        carouselRef.current?.animateStep(-1, () => commitSelectTemplate(id));
+        carouselRef.current?.prepareStep(-1);
       } else {
-        carouselRef.current?.animateSpread(
-          diff >= 0 ? 1 : -1,
-          renderSnapshotRef.current(),
-          () => commitSelectTemplate(id)
-        );
+        carouselRef.current?.prepareSpread(diff >= 0 ? 1 : -1, renderSnapshotRef.current());
       }
+      commitSelectTemplate(id, true);
     },
     [current, activeIndex, commitSelectTemplate]
   );
@@ -584,7 +585,7 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
     if (prevTarget.nextCategory) {
       setCategory(prevTarget.nextCategory);
     }
-    commitSelectTemplate(prevTarget.template.id);
+    commitSelectTemplate(prevTarget.template.id, true);
   }, [prevTarget, commitSelectTemplate]);
 
   const commitNext = useCallback(() => {
@@ -592,17 +593,19 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
     if (nextTarget.nextCategory) {
       setCategory(nextTarget.nextCategory);
     }
-    commitSelectTemplate(nextTarget.template.id);
+    commitSelectTemplate(nextTarget.template.id, true);
   }, [nextTarget, commitSelectTemplate]);
 
   const handlePrev = useCallback(() => {
     if (!prevTarget) return;
-    carouselRef.current?.animateStep(-1, commitPrev);
+    carouselRef.current?.prepareStep(-1);
+    commitPrev();
   }, [prevTarget, commitPrev]);
 
   const handleNext = useCallback(() => {
     if (!nextTarget) return;
-    carouselRef.current?.animateStep(1, commitNext);
+    carouselRef.current?.prepareStep(1);
+    commitNext();
   }, [nextTarget, commitNext]);
 
   const handleSelectCategory = useCallback(
@@ -611,17 +614,23 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
       const prevIdx = CATEGORIES.indexOf(category);
       const nextIdx = CATEGORIES.indexOf(nextCat);
       const dir: 1 | -1 = nextIdx >= prevIdx ? 1 : -1;
-      const apply = () => {
-        setCategory(nextCat);
-        resetLocalState();
-      };
-      if (current) {
-        carouselRef.current?.animateSpread(dir, renderSnapshotRef.current(), apply);
-      } else {
-        apply();
+
+      const nextList = ALGORITHM_TEMPLATES.filter((t) => {
+        if (nextCat === '全部') return true;
+        if (nextCat === '已收藏') return progress.bookmarkedTemplates.includes(t.id);
+        return t.category === nextCat;
+      });
+
+      if (current && nextList.length > 0) {
+        carouselRef.current?.prepareSpread(dir, renderSnapshotRef.current());
       }
+      setCategory(nextCat);
+      if (nextList.length > 0) {
+        setSelectedId(nextList[0].id);
+      }
+      resetLocalState();
     },
-    [category, current, resetLocalState]
+    [category, current, progress.bookmarkedTemplates, resetLocalState]
   );
 
   useDeckKeyboardNav({
@@ -959,18 +968,23 @@ export const TemplatesView: React.FC<TemplatesViewProps> = ({
             当前分类下暂无模板，请切换其他分类或在精读时点击“收藏”。
           </div>
         ) : (
-          <SlidingCardCarousel
-            ref={carouselRef}
-            visibleCount={1}
-            gapPx={20}
+          <div
+            ref={cardsAnchorRef}
             className="w-full max-w-[560px] lg:w-[780px] lg:max-w-[780px] shrink-0"
-            positionKey={`${category}-${current.id}`}
-            items={carouselItems}
-            canGoPrev={Boolean(prevTarget)}
-            canGoNext={Boolean(nextTarget)}
-            onSwipePrev={commitPrev}
-            onSwipeNext={commitNext}
-          />
+          >
+            <SlidingCardCarousel
+              ref={carouselRef}
+              visibleCount={1}
+              gapPx={20}
+              className="w-full"
+              positionKey={`${category}-${current.id}`}
+              items={carouselItems}
+              canGoPrev={Boolean(prevTarget)}
+              canGoNext={Boolean(nextTarget)}
+              onSwipePrev={commitPrev}
+              onSwipeNext={commitNext}
+            />
+          </div>
         )}
       </div>
     </div>

@@ -93,3 +93,29 @@ export function useDeckKeyboardNav({ onPrev, onNext, enabled = true }: KeyboardN
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onPrev, onNext, enabled]);
 }
+
+/**
+ * Smoothly aligns the top edge of a card deck directly below the sticky header,
+ * keeping upper chapter-navigation / filter boxes completely scrolled out of view.
+ */
+export function scrollToCardsTop(el: HTMLElement | null, gapBelowHeaderPx = 10) {
+  if (!el || typeof window === 'undefined') return;
+  window.requestAnimationFrame(() => {
+    const header = document.querySelector('header');
+    const headerBottom = header ? header.getBoundingClientRect().bottom : 60;
+    const targetTop = Math.max(0, headerBottom) + gapBelowHeaderPx;
+    const rect = el.getBoundingClientRect();
+    const maxScroll = Math.max(
+      0,
+      document.documentElement.scrollHeight - window.innerHeight
+    );
+    const rawDestY = Math.max(0, Math.round(window.scrollY + rect.top - targetTop));
+    const clampedDestY = Math.min(rawDestY, maxScroll);
+    if (Math.abs(window.scrollY - clampedDestY) <= 10) return;
+    window.scrollTo({
+      top: clampedDestY,
+      behavior: 'smooth',
+    });
+  });
+}
+

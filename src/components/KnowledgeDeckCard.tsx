@@ -9,6 +9,8 @@ import {
   Compass,
   Crosshair,
   ListChecks,
+  Maximize2,
+  Minimize2,
   PlayCircle,
 } from 'lucide-react';
 import { ALGORITHM_TEMPLATES } from '../data/templates';
@@ -53,6 +55,7 @@ export interface KnowledgeDeckCardProps {
   isDemoCompleted: boolean;
   isHighlighted: boolean;
   isDemoVisibleAlongside: boolean;
+  isDemoExpanded?: boolean;
   isSnapshot?: boolean;
   onToggleChapterMastered: (chapterId: number) => void;
   onToggleSectionMastered: (sectionId: string) => void;
@@ -63,6 +66,7 @@ export interface KnowledgeDeckCardProps {
   onJumpToCardById: (cardId: string) => void;
   onMarkLabCompleted: (labId: LabId) => void;
   onEnterNextChapter: (chapterId: number) => void;
+  onToggleDemoExpanded?: (cardId: string) => void;
 }
 
 export const KnowledgeDeckCard: React.FC<KnowledgeDeckCardProps> = React.memo(
@@ -80,6 +84,7 @@ export const KnowledgeDeckCard: React.FC<KnowledgeDeckCardProps> = React.memo(
     isDemoCompleted,
     isHighlighted,
     isDemoVisibleAlongside,
+    isDemoExpanded = false,
     isSnapshot = false,
     onToggleChapterMastered,
     onToggleSectionMastered,
@@ -90,11 +95,13 @@ export const KnowledgeDeckCard: React.FC<KnowledgeDeckCardProps> = React.memo(
     onJumpToCardById,
     onMarkLabCompleted,
     onEnterNextChapter,
+    onToggleDemoExpanded,
   }) => {
     /* ---------- 1. Chapter Overview Card ---------- */
     if (card.kind === 'overview') {
       return (
         <article
+          id={isSnapshot ? undefined : card.id}
           className={`w-full min-w-0 rounded-2xl border bg-white p-5 sm:p-6 transition-colors ${
             isHighlighted
               ? 'border-[#D35400] ring-2 ring-[#D35400]/20'
@@ -467,13 +474,15 @@ export const KnowledgeDeckCard: React.FC<KnowledgeDeckCardProps> = React.memo(
       return (
         <section
           id={isSnapshot ? undefined : card.id}
-          className={`w-full min-w-0 rounded-2xl border bg-white p-5 sm:p-6 transition-colors ${
-            isHighlighted
-              ? 'border-[#D35400] ring-2 ring-[#D35400]/20'
-              : 'border-[#F0D9C4]'
+          className={`w-full min-w-0 rounded-2xl border bg-white p-4 sm:p-6 transition-colors ${
+            isDemoExpanded
+              ? 'border-[#2E86C1]/60 ring-1 ring-[#2E86C1]/15'
+              : isHighlighted
+                ? 'border-[#D35400] ring-2 ring-[#D35400]/20'
+                : 'border-[#F0D9C4]'
           }`}
         >
-          <div className="flex items-center justify-between gap-2 pb-3 mb-4 border-b border-[#F5D6B8]/70">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-4 border-b border-[#F5D6B8]/70">
             <div className="flex items-center gap-2 text-xs">
               <span className="font-mono font-semibold text-[#D35400] tabular-nums">
                 {String(globalIndex + 1).padStart(2, '0')} / {String(totalCards).padStart(2, '0')}
@@ -484,18 +493,47 @@ export const KnowledgeDeckCard: React.FC<KnowledgeDeckCardProps> = React.memo(
                 离线交互动画演示
               </span>
             </div>
-            {isDemoCompleted && (
-              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#059669]">
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                已演练
-              </span>
-            )}
+
+            <div className="flex items-center gap-2.5 shrink-0">
+              {isDemoCompleted && (
+                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#059669] whitespace-nowrap">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  已演练
+                </span>
+              )}
+              {!isSnapshot && onToggleDemoExpanded && (
+                <button
+                  type="button"
+                  onClick={() => onToggleDemoExpanded(card.id)}
+                  aria-pressed={isDemoExpanded}
+                  title={isDemoExpanded ? '退出宽屏演示 (Esc)' : '宽屏展开本动画卡片'}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2E86C1] ${
+                    isDemoExpanded
+                      ? 'bg-[#1B4F72] text-white border-[#1B4F72] hover:bg-[#153E5B]'
+                      : 'bg-[#FEF5EC] text-[#D35400] border-[#F5D6B8] hover:bg-[#FDEBD6] hover:border-[#D35400]/50'
+                  }`}
+                >
+                  {isDemoExpanded ? (
+                    <>
+                      <Minimize2 className="w-3.5 h-3.5" />
+                      <span>收起宽屏</span>
+                    </>
+                  ) : (
+                    <>
+                      <Maximize2 className="w-3.5 h-3.5" />
+                      <span>宽屏展开</span>
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="mb-4">
             <h2 className="text-base font-bold text-[#1B4F72]">{card.demoTitle}</h2>
             <p className="text-xs text-[#5D6D7E] mt-0.5">
               配套考点：{card.sectionTitle} · 纯本地运算，支持逐步播放与调速
+              {isDemoExpanded && ' · 宽屏模式（按 Esc 可快速收起）'}
             </p>
           </div>
 
@@ -504,7 +542,11 @@ export const KnowledgeDeckCard: React.FC<KnowledgeDeckCardProps> = React.memo(
               {card.demoTitle}
             </div>
           ) : (
-            <InlineAlgoDemo labId={card.labId} onComplete={onMarkLabCompleted} />
+            <InlineAlgoDemo
+              labId={card.labId}
+              isExpanded={isDemoExpanded}
+              onComplete={onMarkLabCompleted}
+            />
           )}
         </section>
       );
@@ -512,7 +554,10 @@ export const KnowledgeDeckCard: React.FC<KnowledgeDeckCardProps> = React.memo(
 
     /* ---------- 4. Chapter Summary & Next-Chapter Card ---------- */
     return (
-      <section className="w-full min-w-0 rounded-2xl border border-[#F5D6B8] bg-white p-5 sm:p-6 flex flex-col justify-between gap-5">
+      <section
+        id={isSnapshot ? undefined : card.id}
+        className="w-full min-w-0 rounded-2xl border border-[#F5D6B8] bg-white p-5 sm:p-6 flex flex-col justify-between gap-5"
+      >
         <div>
           <div className="flex items-center gap-2 text-xs text-[#5D6D7E] pb-3 border-b border-[#E2E8F0]">
             <span className="font-mono font-semibold text-[#D35400] tabular-nums">

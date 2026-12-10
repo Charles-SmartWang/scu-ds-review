@@ -6,6 +6,7 @@ import {
 } from '../../utils/algoEngines';
 import { PlaybackBar } from '../PlaybackBar';
 import { MathFormula, MathText } from '../MathText';
+import { getWideSplitClass, useDemoExpanded } from '../DemoStageContext';
 
 interface TreeHuffmanLabProps {
   onComplete: () => void;
@@ -34,6 +35,7 @@ const HUFFMAN_PRESETS = [
 ];
 
 export const TreeHuffmanLab: React.FC<TreeHuffmanLabProps> = ({ onComplete }) => {
+  const isExpanded = useDemoExpanded();
   const [subMode, setSubMode] = useState<'traverse' | 'huffman'>('traverse');
   const [order, setOrder] = useState<'pre' | 'in' | 'post' | 'level'>('in');
   const [travIdx, setTravIdx] = useState(0);
@@ -136,9 +138,12 @@ export const TreeHuffmanLab: React.FC<TreeHuffmanLabProps> = ({ onComplete }) =>
             label="二叉树遍历动画进度"
           />
 
-          <div className="grid grid-cols-1 gap-4 items-start">
+          <div className={getWideSplitClass(isExpanded)}>
             <div className="bg-[#F8FAFC] rounded-xl border border-[#E2EAF2] p-3">
-              <svg viewBox="0 0 520 250" className="w-full h-auto max-h-[250px]">
+              <svg
+                viewBox="0 0 520 250"
+                className={`w-full h-auto ${isExpanded ? 'max-h-[380px]' : 'max-h-[250px]'}`}
+              >
                 {treeEdges.map(([u, v]) => {
                   const nu = GUIDE_BINARY_TREE[u];
                   const nv = GUIDE_BINARY_TREE[v];
@@ -211,7 +216,7 @@ export const TreeHuffmanLab: React.FC<TreeHuffmanLabProps> = ({ onComplete }) =>
               </svg>
             </div>
 
-            <div className="lg:col-span-5 space-y-3">
+            <div className="space-y-3">
               <div className="rounded-lg bg-[#EEF5FB] border border-[#D4E6F1] p-3.5 text-sm text-[#1E293B] leading-relaxed">
                 <span className="font-semibold text-[#1B4F72] mr-1">当前步骤：</span>
                 <MathText text={curTrav.desc} />
@@ -300,126 +305,138 @@ export const TreeHuffmanLab: React.FC<TreeHuffmanLabProps> = ({ onComplete }) =>
             label="哈夫曼树构造动画进度"
           />
 
-          <div className="rounded-lg bg-[#EEF5FB] border border-[#D4E6F1] p-3 text-sm text-[#1E293B]">
-            <MathText text={curHuff.desc} />
-          </div>
+          <div className={getWideSplitClass(isExpanded)}>
+            <div className="bg-[#F8FAFC] rounded-xl border border-[#E2EAF2] p-3 overflow-x-auto">
+              <svg
+                viewBox="0 0 560 280"
+                className={`w-full h-auto ${isExpanded ? 'max-h-[390px]' : 'max-h-[280px]'}`}
+              >
+                {curHuff.nodes.map((node) => {
+                  if (node.parentX === undefined || node.parentY === undefined) return null;
+                  const mx = (node.parentX + node.x) / 2;
+                  const my = (node.parentY + node.y) / 2;
+                  return (
+                    <g key={`edge-${node.id}`}>
+                      <line
+                        x1={node.parentX}
+                        y1={node.parentY}
+                        x2={node.x}
+                        y2={node.y}
+                        stroke="#94A3B8"
+                        strokeWidth="1.8"
+                      />
+                      {node.edgeBit && (
+                        <text
+                          x={mx + (node.edgeBit === '0' ? -10 : 10)}
+                          y={my}
+                          textAnchor="middle"
+                          fill="#1B4F72"
+                          fontSize="11"
+                          fontWeight="700"
+                          fontFamily="monospace"
+                        >
+                          {node.edgeBit}
+                        </text>
+                      )}
+                    </g>
+                  );
+                })}
 
-          <div className="bg-[#F8FAFC] rounded-xl border border-[#E2EAF2] p-3 overflow-x-auto">
-            <svg viewBox="0 0 560 280" className="w-full h-auto max-h-[280px]">
-              {curHuff.nodes.map((node) => {
-                if (node.parentX === undefined || node.parentY === undefined) return null;
-                const mx = (node.parentX + node.x) / 2;
-                const my = (node.parentY + node.y) / 2;
-                return (
-                  <g key={`edge-${node.id}`}>
-                    <line
-                      x1={node.parentX}
-                      y1={node.parentY}
-                      x2={node.x}
-                      y2={node.y}
-                      stroke="#94A3B8"
-                      strokeWidth="1.8"
-                    />
-                    {node.edgeBit && (
+                {curHuff.nodes.map((node) => {
+                  const isPicked = node.highlight === 'picked';
+                  const isMerged = node.highlight === 'merged';
+                  const fill = isPicked
+                    ? '#FEF5EC'
+                    : isMerged
+                      ? '#1E8449'
+                      : node.isLeaf
+                        ? '#1B4F72'
+                        : '#FFFFFF';
+                  const stroke = isPicked
+                    ? '#D35400'
+                    : isMerged
+                      ? '#145A32'
+                      : node.isLeaf
+                        ? '#1B4F72'
+                        : '#2E86C1';
+                  const textFill = isPicked
+                    ? '#D35400'
+                    : isMerged || node.isLeaf
+                      ? '#FFFFFF'
+                      : '#1B4F72';
+
+                  return (
+                    <g
+                      key={node.id}
+                      style={{
+                        transform: `translate(${node.x}px, ${node.y}px)`,
+                        transition: 'transform 450ms cubic-bezier(0.16, 1, 0.3, 1)',
+                      }}
+                    >
+                      <circle
+                        r="20"
+                        fill={fill}
+                        stroke={stroke}
+                        strokeWidth={isPicked || isMerged ? 2.8 : 2}
+                      />
                       <text
-                        x={mx + (node.edgeBit === '0' ? -10 : 10)}
-                        y={my}
+                        y={node.isLeaf ? -3 : 1}
                         textAnchor="middle"
-                        fill="#1B4F72"
-                        fontSize="11"
+                        dominantBaseline="central"
+                        fill={textFill}
+                        fontSize="12"
                         fontWeight="700"
                         fontFamily="monospace"
                       >
-                        {node.edgeBit}
+                        {node.weight}
                       </text>
-                    )}
-                  </g>
-                );
-              })}
-
-              {curHuff.nodes.map((node) => {
-                const isPicked = node.highlight === 'picked';
-                const isMerged = node.highlight === 'merged';
-                const fill = isPicked
-                  ? '#FEF5EC'
-                  : isMerged
-                    ? '#1E8449'
-                    : node.isLeaf
-                      ? '#1B4F72'
-                      : '#FFFFFF';
-                const stroke = isPicked
-                  ? '#D35400'
-                  : isMerged
-                    ? '#145A32'
-                    : node.isLeaf
-                      ? '#1B4F72'
-                      : '#2E86C1';
-                const textFill = isPicked
-                  ? '#D35400'
-                  : isMerged || node.isLeaf
-                    ? '#FFFFFF'
-                    : '#1B4F72';
-
-                return (
-                  <g
-                    key={node.id}
-                    style={{
-                      transform: `translate(${node.x}px, ${node.y}px)`,
-                      transition: 'transform 450ms cubic-bezier(0.16, 1, 0.3, 1)',
-                    }}
-                  >
-                    <circle
-                      r="20"
-                      fill={fill}
-                      stroke={stroke}
-                      strokeWidth={isPicked || isMerged ? 2.8 : 2}
-                    />
-                    <text
-                      y={node.isLeaf ? -3 : 1}
-                      textAnchor="middle"
-                      dominantBaseline="central"
-                      fill={textFill}
-                      fontSize="12"
-                      fontWeight="700"
-                      fontFamily="monospace"
-                    >
-                      {node.weight}
-                    </text>
-                    {node.isLeaf && (
-                      <text
-                        y="10"
-                        textAnchor="middle"
-                        fill={isPicked ? '#9A3412' : '#D4E6F1'}
-                        fontSize="10"
-                        fontWeight="600"
-                      >
-                        {node.label}
-                      </text>
-                    )}
-                  </g>
-                );
-              })}
-            </svg>
-          </div>
-
-          {curHuff.codes.length > 0 && (
-            <div className="rounded-lg border border-[#ABEBC6] bg-[#EAFAF1] p-3.5">
-              <div className="text-xs font-bold text-[#1E8449] mb-2">
-                最终哈夫曼前缀编码（左 0 右 1）与 WPL 校验：
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {curHuff.codes.map((c) => (
-                  <div
-                    key={c.label}
-                    className="px-3 py-1.5 rounded-lg bg-white border border-[#ABEBC6] text-xs font-mono text-[#1E293B]"
-                  >
-                    <span className="font-bold text-[#1B4F72]">{c.label}</span> (w={c.weight}) →{' '}
-                    <span className="font-bold text-[#D35400]">{c.code}</span>
-                  </div>
-                ))}
-              </div>
+                      {node.isLeaf && (
+                        <text
+                          y="10"
+                          textAnchor="middle"
+                          fill={isPicked ? '#9A3412' : '#D4E6F1'}
+                          fontSize="10"
+                          fontWeight="600"
+                        >
+                          {node.label}
+                        </text>
+                      )}
+                    </g>
+                  );
+                })}
+              </svg>
             </div>
-          )}
+
+            <div className="space-y-3">
+              <div className="rounded-lg bg-[#EEF5FB] border border-[#D4E6F1] p-3.5 text-sm text-[#1E293B] leading-relaxed">
+                <span className="font-semibold text-[#1B4F72] mr-1">构造步骤：</span>
+                <MathText text={curHuff.desc} />
+              </div>
+
+              {curHuff.codes.length > 0 ? (
+                <div className="rounded-lg border border-[#ABEBC6] bg-[#EAFAF1] p-3.5">
+                  <div className="text-xs font-bold text-[#1E8449] mb-2">
+                    最终哈夫曼前缀编码（左 0 右 1）与 WPL 校验：
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {curHuff.codes.map((c) => (
+                      <div
+                        key={c.label}
+                        className="px-3 py-1.5 rounded-lg bg-white border border-[#ABEBC6] text-xs font-mono text-[#1E293B]"
+                      >
+                        <span className="font-bold text-[#1B4F72]">{c.label}</span> (w={c.weight}) →{' '}
+                        <span className="font-bold text-[#D35400]">{c.code}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <div className="rounded-lg border border-[#DCE6F1] bg-[#F8FAFC] p-3.5 text-xs text-[#5D6D7E] leading-relaxed">
+                  提示：逐步推进至最后一步将自动生成完整前缀编码表，并验证所有非叶结点权值之和等于 WPL。
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       )}
     </div>

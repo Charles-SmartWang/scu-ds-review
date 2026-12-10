@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import { PlaybackBar } from '../PlaybackBar';
+import { getWideSplitClass, useDemoExpanded } from '../DemoStageContext';
 
 interface BstBinaryLabProps {
   onComplete: () => void;
@@ -107,6 +108,7 @@ const BST_DELETE_STEPS = [
 ];
 
 export const BstBinaryLab: React.FC<BstBinaryLabProps> = ({ onComplete }) => {
+  const isExpanded = useDemoExpanded();
   const [mode, setMode] = useState<'binary' | 'bstDel'>('binary');
   const [target, setTarget] = useState(21);
   const [stepIdx, setStepIdx] = useState(0);
@@ -179,9 +181,9 @@ export const BstBinaryLab: React.FC<BstBinaryLabProps> = ({ onComplete }) => {
         (() => {
           const st = binarySteps[safeIdx];
           return (
-            <div className="space-y-3">
-              <div className="rounded-xl border border-[#DCE6F1] bg-[#F8FAFC] p-3.5 overflow-x-auto">
-                <div className="flex items-end gap-1 min-w-[440px] font-mono">
+            <div className={getWideSplitClass(isExpanded, 'gap-3.5')}>
+              <div className="rounded-xl border border-[#DCE6F1] bg-white p-3.5 overflow-x-auto">
+                <div className="flex items-end gap-1 min-w-[420px] font-mono">
                   {SORTED_ARR.map((val, idx) => {
                     const inRange = idx >= st.low && idx <= st.high;
                     const isMid = idx === st.mid;
@@ -216,16 +218,24 @@ export const BstBinaryLab: React.FC<BstBinaryLabProps> = ({ onComplete }) => {
                 </div>
               </div>
 
-              <div
-                className={`rounded-xl px-3.5 py-2.5 text-xs leading-relaxed border ${
-                  st.status === 'found'
-                    ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]'
-                    : st.status === 'notfound'
-                      ? 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
-                      : 'bg-[#EEF5FB] border-[#C5D6E8] text-[#1B4F72]'
-                }`}
-              >
-                {st.desc}
+              <div className="space-y-3">
+                <div
+                  className={`rounded-xl px-3.5 py-3 text-xs sm:text-[13px] leading-relaxed border ${
+                    st.status === 'found'
+                      ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]'
+                      : st.status === 'notfound'
+                        ? 'bg-[#FEF2F2] border-[#FECACA] text-[#991B1B]'
+                        : 'bg-[#EEF5FB] border-[#C5D6E8] text-[#1B4F72]'
+                  }`}
+                >
+                  {st.desc}
+                </div>
+                <div className="rounded-xl border border-[#DCE6F1] bg-white px-3.5 py-2.5 text-xs font-mono text-[#475569] flex flex-wrap gap-x-4 gap-y-1 tabular-nums">
+                  <span>low = <strong className="text-[#1B4F72]">{st.low}</strong></span>
+                  <span>high = <strong className="text-[#1B4F72]">{st.high}</strong></span>
+                  <span>mid = <strong className="text-[#D35400]">{st.mid >= 0 ? st.mid : '—'}</strong></span>
+                  <span>比较次数 = <strong className="text-[#1B4F72]">{st.comparisons}</strong></span>
+                </div>
               </div>
             </div>
           );
@@ -234,9 +244,12 @@ export const BstBinaryLab: React.FC<BstBinaryLabProps> = ({ onComplete }) => {
         (() => {
           const st = BST_DELETE_STEPS[safeIdx];
           return (
-            <div className="space-y-3">
-              <div className="rounded-xl border border-[#DCE6F1] bg-[#F8FAFC] p-3">
-                <svg viewBox="0 0 380 185" className="w-full max-w-[380px] mx-auto h-auto">
+            <div className={getWideSplitClass(isExpanded, 'gap-3.5')}>
+              <div className="rounded-xl border border-[#DCE6F1] bg-white p-3.5">
+                <svg
+                  viewBox="0 0 380 185"
+                  className={`w-full mx-auto h-auto ${isExpanded ? 'max-w-[500px]' : 'max-w-[380px]'}`}
+                >
                   {/* Edges */}
                   <line x1="190" y1="34" x2="105" y2="82" stroke="#94A3B8" strokeWidth="1.8" />
                   <line x1="190" y1="34" x2="275" y2="82" stroke="#94A3B8" strokeWidth="1.8" />

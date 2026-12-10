@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import { PlaybackBar } from '../PlaybackBar';
+import { getWideSplitClass, useDemoExpanded } from '../DemoStageContext';
 
 interface LinkedListLabProps {
   onComplete: () => void;
@@ -115,6 +116,7 @@ function buildJosephusSteps(n = 8, m = 3): JosephusStep[] {
 }
 
 export const LinkedListLab: React.FC<LinkedListLabProps> = ({ onComplete }) => {
+  const isExpanded = useDemoExpanded();
   const [mode, setMode] = useState<ListDemoMode>('josephus');
   const [stepIdx, setStepIdx] = useState(0);
 
@@ -165,14 +167,17 @@ export const LinkedListLab: React.FC<LinkedListLabProps> = ({ onComplete }) => {
       />
 
       {mode === 'josephus' && (
-        <div className="space-y-3">
+        <div>
           {(() => {
             const st = josephusSteps[safeIdx];
             const total = 8;
             return (
-              <>
-                <div className="rounded-xl border border-[#DCE6F1] bg-[#F8FAFC] p-3 flex flex-col items-center">
-                  <svg viewBox="0 0 320 210" className="w-full max-w-[320px] h-auto">
+              <div className={getWideSplitClass(isExpanded, 'gap-3.5')}>
+                <div className="rounded-xl border border-[#DCE6F1] bg-white p-3.5 flex flex-col items-center">
+                  <svg
+                    viewBox="0 0 320 210"
+                    className={`w-full h-auto ${isExpanded ? 'max-w-[440px]' : 'max-w-[320px]'}`}
+                  >
                     <circle
                       cx="160"
                       cy="105"
@@ -247,43 +252,49 @@ export const LinkedListLab: React.FC<LinkedListLabProps> = ({ onComplete }) => {
                       m = 3 报数淘汰
                     </text>
                   </svg>
+                </div>
 
-                  <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5 text-[11px] font-mono">
-                    <span className="text-[#5D6D7E] font-sans">已出列序列：</span>
-                    {st.eliminated.length === 0 ? (
-                      <span className="text-[#94A3B8]">（尚未开始）</span>
-                    ) : (
-                      st.eliminated.map((v, i) => (
-                        <span
-                          key={v}
-                          className={`px-1.5 py-0.5 rounded font-bold ${
-                            i === st.eliminated.length - 1
-                              ? 'bg-[#FEF2F2] text-[#DC2626] border border-[#FECACA]'
-                              : 'bg-white text-[#475569] border border-[#DCE6F1]'
-                          }`}
-                        >
-                          {v}
-                        </span>
-                      ))
-                    )}
+                <div className="space-y-3">
+                  <div className="rounded-xl bg-[#EEF5FB] border border-[#C5D6E8] px-3.5 py-3 text-xs sm:text-[13px] text-[#1B4F72] leading-relaxed">
+                    {st.desc}
+                  </div>
+                  <div className="rounded-xl border border-[#DCE6F1] bg-white p-3.5">
+                    <div className="text-[11px] font-semibold text-[#5D6D7E] mb-2">
+                      已出列淘汰序列（共 {st.eliminated.length} / {total - 1} 人）：
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs font-mono">
+                      {st.eliminated.length === 0 ? (
+                        <span className="text-[#94A3B8] font-sans">（尚未开始）</span>
+                      ) : (
+                        st.eliminated.map((v, i) => (
+                          <span
+                            key={v}
+                            className={`px-2 py-0.5 rounded font-bold ${
+                              i === st.eliminated.length - 1
+                                ? 'bg-[#FEF2F2] text-[#DC2626] border border-[#FECACA]'
+                                : 'bg-[#F8FAFC] text-[#475569] border border-[#DCE6F1]'
+                            }`}
+                          >
+                            {v}
+                          </span>
+                        ))
+                      )}
+                    </div>
                   </div>
                 </div>
-                <div className="rounded-xl bg-[#EEF5FB] border border-[#C5D6E8] px-3.5 py-2.5 text-xs text-[#1B4F72] leading-relaxed">
-                  {st.desc}
-                </div>
-              </>
+              </div>
             );
           })()}
         </div>
       )}
 
       {mode === 'insert' && (
-        <div className="space-y-3">
+        <div>
           {(() => {
             const st = INSERT_STEPS[safeIdx];
             return (
-              <>
-                <div className="rounded-xl border border-[#DCE6F1] bg-[#F8FAFC] p-3">
+              <div className={getWideSplitClass(isExpanded, 'gap-3.5')}>
+                <div className="rounded-xl border border-[#DCE6F1] bg-white p-3.5">
                   <svg viewBox="0 0 460 148" className="w-full h-auto">
                     <defs>
                       <marker id="ll-arrow-blue" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto">
@@ -401,26 +412,28 @@ export const LinkedListLab: React.FC<LinkedListLabProps> = ({ onComplete }) => {
                       </text>
                     )}
                   </svg>
-                  <div className="mt-2 font-mono text-xs font-semibold text-[#1B4F72] bg-white border border-[#DCE6F1] rounded-lg px-3 py-1.5">
+                </div>
+                <div className="space-y-3">
+                  <div className="font-mono text-xs font-semibold text-[#1B4F72] bg-white border border-[#DCE6F1] rounded-xl px-3.5 py-2.5">
                     {st.code}
                   </div>
+                  <div className="rounded-xl bg-[#EEF5FB] border border-[#C5D6E8] px-3.5 py-3 text-xs sm:text-[13px] text-[#1B4F72] leading-relaxed">
+                    {st.desc}
+                  </div>
                 </div>
-                <div className="rounded-xl bg-[#EEF5FB] border border-[#C5D6E8] px-3.5 py-2.5 text-xs text-[#1B4F72] leading-relaxed">
-                  {st.desc}
-                </div>
-              </>
+              </div>
             );
           })()}
         </div>
       )}
 
       {mode === 'reverse' && (
-        <div className="space-y-3">
+        <div>
           {(() => {
             const st = REVERSE_STEPS[safeIdx];
             return (
-              <>
-                <div className="rounded-xl border border-[#DCE6F1] bg-[#F8FAFC] p-4 space-y-3 font-mono text-xs">
+              <div className={getWideSplitClass(isExpanded, 'gap-3.5')}>
+                <div className="rounded-xl border border-[#DCE6F1] bg-white p-4 space-y-3 font-mono text-xs">
                   <div>
                     <div className="text-[11px] font-sans font-semibold text-[#059669] mb-1.5">
                       已逆置链表（头结点 H 之后）
@@ -471,10 +484,10 @@ export const LinkedListLab: React.FC<LinkedListLabProps> = ({ onComplete }) => {
                     </div>
                   </div>
                 </div>
-                <div className="rounded-xl bg-[#EEF5FB] border border-[#C5D6E8] px-3.5 py-2.5 text-xs text-[#1B4F72] leading-relaxed">
+                <div className="rounded-xl bg-[#EEF5FB] border border-[#C5D6E8] px-3.5 py-3 text-xs sm:text-[13px] text-[#1B4F72] leading-relaxed">
                   {st.desc}
                 </div>
-              </>
+              </div>
             );
           })()}
         </div>

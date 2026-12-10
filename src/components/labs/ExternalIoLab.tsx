@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import { PlaybackBar } from '../PlaybackBar';
+import { getWideSplitClass, useDemoExpanded } from '../DemoStageContext';
 
 interface ExternalIoLabProps {
   onComplete: () => void;
@@ -128,6 +129,7 @@ const REPL_STEPS: ReplStep[] = [
 ];
 
 export const ExternalIoLab: React.FC<ExternalIoLabProps> = ({ onComplete }) => {
+  const isExpanded = useDemoExpanded();
   const [mode, setMode] = useState<'lru' | 'repl'>('lru');
   const [stepIdx, setStepIdx] = useState(0);
 
@@ -176,8 +178,8 @@ export const ExternalIoLab: React.FC<ExternalIoLabProps> = ({ onComplete }) => {
         (() => {
           const st = LRU_STEPS[safeIdx];
           return (
-            <div className="space-y-3">
-              <div className="rounded-xl border border-[#DCE6F1] bg-[#F8FAFC] p-4 space-y-3">
+            <div className={getWideSplitClass(isExpanded, 'gap-3.5')}>
+              <div className="rounded-xl border border-[#DCE6F1] bg-white p-4 space-y-3">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-semibold text-[#1B4F72]">
                     当前操作：<strong className="text-[#D35400]">{st.req}</strong>
@@ -196,10 +198,10 @@ export const ExternalIoLab: React.FC<ExternalIoLabProps> = ({ onComplete }) => {
                         layout
                         className={`rounded-xl border p-3 text-center ${
                           !blk
-                            ? 'bg-white/60 border-dashed border-[#CBD5E1] text-[#94A3B8]'
+                            ? 'bg-[#F8FAFC] border-dashed border-[#CBD5E1] text-[#94A3B8]'
                             : blk.dirty
                               ? 'bg-[#FEF5EC] border-[#D35400] text-[#9A3412]'
-                              : 'bg-white border-[#2E86C1] text-[#1B4F72]'
+                              : 'bg-[#EEF5FB]/50 border-[#2E86C1] text-[#1B4F72]'
                         }`}
                       >
                         <div className="text-[10px] text-[#5D6D7E] mb-1">
@@ -217,16 +219,23 @@ export const ExternalIoLab: React.FC<ExternalIoLabProps> = ({ onComplete }) => {
                 </div>
               </div>
 
-              <div
-                className={`rounded-xl px-3.5 py-2.5 text-xs leading-relaxed border ${
-                  st.event === 'hit'
-                    ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]'
-                    : st.event === 'evict-dirty'
-                      ? 'bg-[#FEF5EC] border-[#F5D6B8] text-[#9A3412]'
-                      : 'bg-[#EEF5FB] border-[#C5D6E8] text-[#1B4F72]'
-                }`}
-              >
-                {st.desc}
+              <div className="space-y-3">
+                <div
+                  className={`rounded-xl px-3.5 py-3 text-xs sm:text-[13px] leading-relaxed border ${
+                    st.event === 'hit'
+                      ? 'bg-[#ECFDF5] border-[#A7F3D0] text-[#065F46]'
+                      : st.event === 'evict-dirty'
+                        ? 'bg-[#FEF5EC] border-[#F5D6B8] text-[#9A3412]'
+                        : 'bg-[#EEF5FB] border-[#C5D6E8] text-[#1B4F72]'
+                  }`}
+                >
+                  {st.desc}
+                </div>
+                <div className="rounded-xl border border-[#DCE6F1] bg-white p-3.5 text-xs text-[#475569] space-y-1">
+                  <div className="font-semibold text-[#1B4F72]">I/O 代价规律</div>
+                  <p>• 命中缓冲池：0 次磁盘 I/O，并将该块移至 MRU。</p>
+                  <p>• 淘汰干净块：1 次读 I/O；淘汰脏块：1 写 + 1 读 = 2 次 I/O。</p>
+                </div>
               </div>
             </div>
           );
@@ -235,10 +244,10 @@ export const ExternalIoLab: React.FC<ExternalIoLabProps> = ({ onComplete }) => {
         (() => {
           const st = REPL_STEPS[safeIdx];
           return (
-            <div className="space-y-3">
-              <div className="rounded-xl border border-[#DCE6F1] bg-[#F8FAFC] p-3.5 space-y-3 text-xs">
+            <div className={getWideSplitClass(isExpanded, 'gap-3.5')}>
+              <div className="rounded-xl border border-[#DCE6F1] bg-white p-3.5 space-y-3 text-xs">
                 <div className="grid grid-cols-2 gap-2.5">
-                  <div className="rounded-lg bg-white border border-[#C5D6E8] p-2.5">
+                  <div className="rounded-lg bg-[#F8FAFC] border border-[#C5D6E8] p-2.5">
                     <div className="text-[11px] font-semibold text-[#1B4F72] mb-1.5">
                       活跃最小堆（M=3）
                     </div>
@@ -249,7 +258,7 @@ export const ExternalIoLab: React.FC<ExternalIoLabProps> = ({ onComplete }) => {
                           className={`px-2 py-1 rounded font-bold ${
                             i === 0
                               ? 'bg-[#1B4F72] text-white'
-                              : 'bg-[#EEF5FB] text-[#1B4F72] border border-[#C5D6E8]'
+                              : 'bg-white text-[#1B4F72] border border-[#C5D6E8]'
                           }`}
                         >
                           {v}
@@ -257,7 +266,7 @@ export const ExternalIoLab: React.FC<ExternalIoLabProps> = ({ onComplete }) => {
                       ))}
                     </div>
                   </div>
-                  <div className="rounded-lg bg-white border border-[#F5D6B8] p-2.5">
+                  <div className="rounded-lg bg-[#F8FAFC] border border-[#F5D6B8] p-2.5">
                     <div className="text-[11px] font-semibold text-[#D35400] mb-1.5">
                       冻结区（留给下段）
                     </div>
@@ -302,8 +311,15 @@ export const ExternalIoLab: React.FC<ExternalIoLabProps> = ({ onComplete }) => {
                 </div>
               </div>
 
-              <div className="rounded-xl bg-[#EEF5FB] border border-[#C5D6E8] px-3.5 py-2.5 text-xs text-[#1B4F72] leading-relaxed">
-                {st.desc}
+              <div className="space-y-3">
+                <div className="rounded-xl bg-[#EEF5FB] border border-[#C5D6E8] px-3.5 py-3 text-xs sm:text-[13px] text-[#1B4F72] leading-relaxed">
+                  {st.desc}
+                </div>
+                <div className="rounded-xl border border-[#DCE6F1] bg-white p-3.5 text-xs text-[#475569] space-y-1">
+                  <div className="font-semibold text-[#1B4F72]">2M 初始段长核心条件</div>
+                  <p>• 新读入记录 ≥ 刚输出值：直接进活跃堆参与本段。</p>
+                  <p>• 新读入记录 &lt; 刚输出值：冻结至下段，随机数据平均段长可达 2M。</p>
+                </div>
               </div>
             </div>
           );

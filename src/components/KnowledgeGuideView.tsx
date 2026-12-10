@@ -3,7 +3,7 @@ import { CheckCircle2, ChevronLeft, ChevronRight } from 'lucide-react';
 import { CHAPTERS } from '../data/chapters';
 import { EXAM_QUESTIONS } from '../data/questions';
 import { EXTRA_SCU_QUESTIONS } from '../data/extraQuestions';
-import { LabId, StudyProgressState } from '../types';
+import { ChapterData, LabId, StudyProgressState } from '../types';
 import { SectionJumpProvider } from './MathText';
 import { NavHintCapsule } from './NavHintCapsule';
 import {
@@ -13,9 +13,48 @@ import {
 } from './SlidingCardCarousel';
 import { DeckCard, KnowledgeDeckCard } from './KnowledgeDeckCard';
 import {
+  scrollToCardsTop,
   useDeckKeyboardNav,
   useResponsiveCardsPerPage,
 } from '../hooks/useCardDeckNavigation';
+
+function buildChapterDeckCards(chapter: ChapterData): DeckCard[] {
+  const cards: DeckCard[] = [
+    {
+      kind: 'overview',
+      id: `overview-ch-${chapter.id}`,
+      label: '本章考情与导航',
+    },
+  ];
+
+  chapter.sections.forEach((sec) => {
+    cards.push({
+      kind: 'section',
+      id: sec.id,
+      label: sec.title,
+      section: sec,
+    });
+
+    if (sec.linkedLabId) {
+      cards.push({
+        kind: 'demo',
+        id: `demo-${sec.id}`,
+        label: sec.linkedLabLabel || '离线动画演示',
+        labId: sec.linkedLabId,
+        demoTitle: sec.linkedLabLabel || '算法离线交互动画演示',
+        sectionTitle: sec.title,
+      });
+    }
+  });
+
+  cards.push({
+    kind: 'summary',
+    id: `summary-ch-${chapter.id}`,
+    label: '考前避坑与切章',
+  });
+
+  return cards;
+}
 
 interface KnowledgeGuideViewProps {
   selectedChapterId: number;
@@ -48,10 +87,11 @@ export const KnowledgeGuideView: React.FC<KnowledgeGuideViewProps> = ({
 }) => {
   const [showExamOverview, setShowExamOverview] = useState(false);
   const [startIdx, setStartIdx] = useState(0);
+  const [expandedDemoCardId, setExpandedDemoCardId] = useState<string | null>(null);
   const [highlightedCardId, setHighlightedCardId] = useState<string | null>(null);
-  const deckTopRef = useRef<HTMLDivElement | null>(null);
+  const cardsAnchorRef = useRef<HTMLDivElement | null>(null);
   const carouselRef = useRef<SlidingCardCarouselHandle | null>(null);
-  const pendingChapterEntryRef = useRef<'start' | 'end'>('start');
+  const handledChapterIdRef = useRef<number | null>(null);
 
   const cardsPerPage = useResponsiveCardsPerPage(1200);
 
@@ -75,82 +115,59 @@ export const KnowledgeGuideView: React.FC<KnowledgeGuideViewProps> = ({
   const isChapterMastered = progress.masteredChapters.includes(chapter.id);
 
   // Build ordered fixed-width card deck for the active chapter
-  const deckCards = useMemo<DeckCard[]>(() => {
-    const cards: DeckCard[] = [
-      {
-        kind: 'overview',
-        id: `overview-ch-${chapter.id}`,
-        label: '本章考情与导航',
-      },
-    ];
-
-    chapter.sections.forEach((sec) => {
-      cards.push({
-        kind: 'section',
-        id: sec.id,
-        label: sec.title,
-        section: sec,
-      });
-
-      if (sec.linkedLabId) {
-        cards.push({
-          kind: 'demo',
-          id: `demo-${sec.id}`,
-          label: sec.linkedLabLabel || '离线动画演示',
-          labId: sec.linkedLabId,
-          demoTitle: sec.linkedLabLabel || '算法离线交互动画演示',
-          sectionTitle: sec.title,
-        });
-      }
-    });
-
-    cards.push({
-      kind: 'summary',
-      id: `summary-ch-${chapter.id}`,
-      label: '考前避坑与切章',
-    });
-
-    return cards;
-  }, [chapter]);
+  const deckCards = useMemo<DeckCard[]>(() => buildChapterDeckCards(chapter), [chapter]);
 
   const maxStartIdx = Math.max(0, deckCards.length - cardsPerPage);
   const totalPositions = maxStartIdx + 1;
 
-  // Reset startIdx when chapter changes (unless jumping directly to a specific section)
+  // Reset startIdx ONLY on external chapter changes (e.g., from ProgressDrawer).
+  // Internal chapter switches already set startIdx synchronously in the same render batch.
   useEffect(() => {
-    if (!focusSectionId) {
-      if (pendingChapterEntryRef.current === 'end') {
-        setStartIdx(Math.max(0, deckCards.length - cardsPerPage));
-      } else {
-        setStartIdx(0);
-      }
-      pendingChapterEntryRef.current = 'start';
+    setExpandedDemoCardId(null);
+    if (handledChapterIdRef.current === chapter.id) {
+      handledChapterIdRef.current = null;
+      return;
     }
-  }, [chapter.id, focusSectionId, deckCards.length, cardsPerPage]);
+    if (!focusSectionId) {
+      setStartIdx(0);
+    }
+  }, [chapter.id, focusSectionId]);
+
+  // Press Escape to exit widescreen demo mode cleanly
+  useEffect(() => {
+    if (!expandedDemoCardId) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setExpandedDemoCardId(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [expandedDemoCardId]);
 
   // Clamp startIdx when responsive breakpoint changes (1 <-> 2 cards per viewport)
   useEffect(() => {
     setStartIdx((prev) => Math.min(prev, maxStartIdx));
   }, [maxStartIdx]);
 
+  const alignToCardsTop = useCallback(() => {
+    scrollToCardsTop(cardsAnchorRef.current, 10);
+  }, []);
+
   const scrollCardIntoFocus = useCallback((cardId: string) => {
     window.requestAnimationFrame(() => {
       window.setTimeout(() => {
         const el = document.getElementById(cardId);
         if (el) {
-          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        } else if (deckTopRef.current) {
-          const rect = deckTopRef.current.getBoundingClientRect();
-          window.scrollTo({
-            top: Math.max(0, window.scrollY + rect.top - 80),
-            behavior: 'smooth',
-          });
+          scrollToCardsTop(el, 10);
+        } else {
+          scrollToCardsTop(cardsAnchorRef.current, 10);
         }
       }, 60);
     });
   }, []);
 
-  // Jump straight to the window containing focusSectionId and smoothly scroll/focus the target card
+  // Jump straight to the window containing focusSectionId and smoothly align to the target card top
   useEffect(() => {
     if (!focusSectionId) return;
     const idx = deckCards.findIndex((c) => c.id === focusSectionId);
@@ -167,71 +184,115 @@ export const KnowledgeGuideView: React.FC<KnowledgeGuideViewProps> = ({
     onClearFocusSection();
   }, [focusSectionId, deckCards, maxStartIdx, onClearFocusSection, scrollCardIntoFocus]);
 
-  const scrollToDeckTop = useCallback(() => {
-    if (deckTopRef.current) {
-      const rect = deckTopRef.current.getBoundingClientRect();
-      // Only scroll back up if user scrolled significantly past the deck top
-      if (rect.top < 16) {
-        window.scrollTo({
-          top: Math.max(0, window.scrollY + rect.top - 78),
-          behavior: 'smooth',
-        });
-      }
-    }
-  }, []);
+  const expandedDemoIdx = useMemo(() => {
+    if (!expandedDemoCardId) return -1;
+    return deckCards.findIndex((c) => c.id === expandedDemoCardId && c.kind === 'demo');
+  }, [deckCards, expandedDemoCardId]);
+
+  const isDemoExpandedActive = expandedDemoIdx !== -1;
+  const effectiveVisibleCount: 1 | 2 = isDemoExpandedActive ? 1 : cardsPerPage;
 
   const visibleCards = useMemo(
     () => deckCards.slice(startIdx, startIdx + cardsPerPage),
     [deckCards, startIdx, cardsPerPage]
   );
-  const visibleCardIds = useMemo(() => new Set(visibleCards.map((c) => c.id)), [visibleCards]);
 
-  const displayRange =
-    visibleCards.length > 1
+  const activeVisibleCards = useMemo(
+    () => (isDemoExpandedActive ? [deckCards[expandedDemoIdx]] : visibleCards),
+    [isDemoExpandedActive, deckCards, expandedDemoIdx, visibleCards]
+  );
+
+  const visibleCardIds = useMemo(
+    () => new Set(activeVisibleCards.map((c) => c.id)),
+    [activeVisibleCards]
+  );
+
+  const displayRange = isDemoExpandedActive
+    ? `${expandedDemoIdx + 1}`
+    : visibleCards.length > 1
       ? `${startIdx + 1}–${startIdx + visibleCards.length}`
       : `${startIdx + 1}`;
 
   const renderSpreadSnapshotRef = useRef<() => React.ReactNode>(() => null);
 
+  const clearFocusState = useCallback(() => {
+    setHighlightedCardId((cur) => (cur ? null : cur));
+    if (focusSectionId) {
+      onClearFocusSection();
+    }
+  }, [focusSectionId, onClearFocusSection]);
+
+  const handleToggleDemoExpanded = useCallback(
+    (cardId: string) => {
+      setExpandedDemoCardId((cur) => {
+        const next = cur === cardId ? null : cardId;
+        if (next) {
+          alignToCardsTop();
+        }
+        return next;
+      });
+    },
+    [alignToCardsTop]
+  );
+
   const navigateToStartIdx = useCallback(
     (targetIdx: number, shouldScrollTop = true) => {
       const clamped = Math.max(0, Math.min(targetIdx, maxStartIdx));
-      if (clamped === startIdx) return;
-      const diff = clamped - startIdx;
-      const commit = () => {
+      clearFocusState();
+      if (isDemoExpandedActive) {
+        setExpandedDemoCardId(null);
         setStartIdx(clamped);
-        if (shouldScrollTop) scrollToDeckTop();
-      };
-      if (diff === 1) {
-        carouselRef.current?.animateStep(1, commit);
-      } else if (diff === -1) {
-        carouselRef.current?.animateStep(-1, commit);
-      } else {
-        carouselRef.current?.animateSpread(
-          diff > 0 ? 1 : -1,
-          renderSpreadSnapshotRef.current(),
-          commit
-        );
+        if (shouldScrollTop) alignToCardsTop();
+        return;
       }
+      if (clamped === startIdx) {
+        if (shouldScrollTop) alignToCardsTop();
+        return;
+      }
+      const diff = clamped - startIdx;
+      if (diff === 1) {
+        carouselRef.current?.prepareStep(1);
+      } else if (diff === -1) {
+        carouselRef.current?.prepareStep(-1);
+      } else {
+        carouselRef.current?.prepareSpread(diff > 0 ? 1 : -1, renderSpreadSnapshotRef.current());
+      }
+      setStartIdx(clamped);
+      if (shouldScrollTop) alignToCardsTop();
     },
-    [maxStartIdx, startIdx, scrollToDeckTop]
+    [maxStartIdx, startIdx, isDemoExpandedActive, alignToCardsTop, clearFocusState]
   );
 
   const switchChapterAnimated = useCallback(
-    (targetChapterId: number, entry: 'start' | 'end' = 'start') => {
+    (
+      targetChapterId: number,
+      entry: 'start' | 'end' = 'start',
+      shouldScrollToCards = true
+    ) => {
       if (targetChapterId === chapter.id) return;
+      const targetChapter = CHAPTERS.find((c) => c.id === targetChapterId);
+      if (!targetChapter) return;
+      clearFocusState();
+      const targetCards = buildChapterDeckCards(targetChapter);
+      const targetStartIdx =
+        entry === 'end' ? Math.max(0, targetCards.length - cardsPerPage) : 0;
       const dir: 1 | -1 = targetChapterId > chapter.id ? 1 : -1;
-      pendingChapterEntryRef.current = entry;
-      carouselRef.current?.animateSpread(dir, renderSpreadSnapshotRef.current(), () => {
-        onSelectChapter(targetChapterId);
-      });
+
+      setExpandedDemoCardId(null);
+      carouselRef.current?.prepareSpread(dir, renderSpreadSnapshotRef.current());
+      handledChapterIdRef.current = targetChapterId;
+      setStartIdx(targetStartIdx);
+      onSelectChapter(targetChapterId);
+      if (shouldScrollToCards) {
+        alignToCardsTop();
+      }
     },
-    [chapter.id, onSelectChapter]
+    [chapter.id, cardsPerPage, onSelectChapter, alignToCardsTop, clearFocusState]
   );
 
   const handleEnterNextChapter = useCallback(
     (targetChapterId: number) => {
-      switchChapterAnimated(targetChapterId, 'start');
+      switchChapterAnimated(targetChapterId, 'start', true);
     },
     [switchChapterAnimated]
   );
@@ -269,13 +330,20 @@ export const KnowledgeGuideView: React.FC<KnowledgeGuideViewProps> = ({
         ch.sections.some((sec) => sec.id === targetSectionId)
       );
       if (targetChapter) {
+        const targetCards = buildChapterDeckCards(targetChapter);
+        const targetIdx = targetCards.findIndex((c) => c.id === targetSectionId);
+        const targetMaxStart = Math.max(0, targetCards.length - cardsPerPage);
+        const targetStartIdx = targetIdx !== -1 ? Math.min(targetIdx, targetMaxStart) : 0;
         const dir: 1 | -1 = targetChapter.id > chapter.id ? 1 : -1;
-        carouselRef.current?.animateSpread(dir, renderSpreadSnapshotRef.current(), () => {
-          onJumpToSection(targetChapter.id, targetSectionId);
-        });
+
+        carouselRef.current?.prepareSpread(dir, renderSpreadSnapshotRef.current());
+        handledChapterIdRef.current = targetChapter.id;
+        setStartIdx(targetStartIdx);
+        onJumpToSection(targetChapter.id, targetSectionId);
+        alignToCardsTop();
       }
     },
-    [deckCards, jumpToCardById, chapter.id, onJumpToSection]
+    [deckCards, jumpToCardById, chapter.id, cardsPerPage, onJumpToSection, alignToCardsTop]
   );
 
   const jumpToLabCard = useCallback(
@@ -296,46 +364,83 @@ export const KnowledgeGuideView: React.FC<KnowledgeGuideViewProps> = ({
     [deckCards, maxStartIdx, cardsPerPage, scrollCardIntoFocus]
   );
 
-  // Button / Arrow-key navigation (animates 1 card width within chapter, 2 card widths across chapters)
+  // Button / Arrow-key navigation (instant state commit + GPU FLIP slide)
   const goNext = useCallback(() => {
-    if (startIdx < maxStartIdx) {
-      carouselRef.current?.animateStep(1, () => {
+    clearFocusState();
+    if (isDemoExpandedActive) {
+      setExpandedDemoCardId(null);
+      if (startIdx < maxStartIdx) {
         setStartIdx((s) => Math.min(maxStartIdx, s + 1));
-        scrollToDeckTop();
-      });
-    } else if (nextChapter) {
-      switchChapterAnimated(nextChapter.id, 'start');
+        alignToCardsTop();
+      } else if (nextChapter) {
+        switchChapterAnimated(nextChapter.id, 'start', true);
+      }
+      return;
     }
-  }, [startIdx, maxStartIdx, nextChapter, scrollToDeckTop, switchChapterAnimated]);
+    if (startIdx < maxStartIdx) {
+      carouselRef.current?.prepareStep(1);
+      setStartIdx((s) => Math.min(maxStartIdx, s + 1));
+      alignToCardsTop();
+    } else if (nextChapter) {
+      switchChapterAnimated(nextChapter.id, 'start', true);
+    }
+  }, [
+    startIdx,
+    maxStartIdx,
+    nextChapter,
+    isDemoExpandedActive,
+    alignToCardsTop,
+    switchChapterAnimated,
+    clearFocusState,
+  ]);
 
   const goPrev = useCallback(() => {
-    if (startIdx > 0) {
-      carouselRef.current?.animateStep(-1, () => {
+    clearFocusState();
+    if (isDemoExpandedActive) {
+      setExpandedDemoCardId(null);
+      if (startIdx > 0) {
         setStartIdx((s) => Math.max(0, s - 1));
-        scrollToDeckTop();
-      });
-    } else if (prevChapter) {
-      switchChapterAnimated(prevChapter.id, 'end');
+        alignToCardsTop();
+      } else if (prevChapter) {
+        switchChapterAnimated(prevChapter.id, 'end', true);
+      }
+      return;
     }
-  }, [startIdx, prevChapter, scrollToDeckTop, switchChapterAnimated]);
+    if (startIdx > 0) {
+      carouselRef.current?.prepareStep(-1);
+      setStartIdx((s) => Math.max(0, s - 1));
+      alignToCardsTop();
+    } else if (prevChapter) {
+      switchChapterAnimated(prevChapter.id, 'end', true);
+    }
+  }, [
+    startIdx,
+    prevChapter,
+    isDemoExpandedActive,
+    alignToCardsTop,
+    switchChapterAnimated,
+    clearFocusState,
+  ]);
 
   const handleSwipeNext = useCallback(() => {
+    clearFocusState();
     if (startIdx < maxStartIdx) {
       setStartIdx((s) => Math.min(maxStartIdx, s + 1));
-      scrollToDeckTop();
+      alignToCardsTop();
     } else if (nextChapter) {
-      switchChapterAnimated(nextChapter.id, 'start');
+      switchChapterAnimated(nextChapter.id, 'start', true);
     }
-  }, [startIdx, maxStartIdx, nextChapter, scrollToDeckTop, switchChapterAnimated]);
+  }, [startIdx, maxStartIdx, nextChapter, alignToCardsTop, switchChapterAnimated, clearFocusState]);
 
   const handleSwipePrev = useCallback(() => {
+    clearFocusState();
     if (startIdx > 0) {
       setStartIdx((s) => Math.max(0, s - 1));
-      scrollToDeckTop();
+      alignToCardsTop();
     } else if (prevChapter) {
-      switchChapterAnimated(prevChapter.id, 'end');
+      switchChapterAnimated(prevChapter.id, 'end', true);
     }
-  }, [startIdx, prevChapter, scrollToDeckTop, switchChapterAnimated]);
+  }, [startIdx, prevChapter, alignToCardsTop, switchChapterAnimated, clearFocusState]);
 
   useDeckKeyboardNav({
     onPrev: goPrev,
@@ -366,6 +471,7 @@ export const KnowledgeGuideView: React.FC<KnowledgeGuideViewProps> = ({
           }
           isHighlighted={!isSnapshot && highlightedCardId === card.id}
           isDemoVisibleAlongside={demoCardId !== null && visibleCardIds.has(demoCardId)}
+          isDemoExpanded={card.kind === 'demo' && expandedDemoCardId === card.id}
           isSnapshot={isSnapshot}
           onToggleChapterMastered={onToggleChapterMastered}
           onToggleSectionMastered={onToggleSectionMastered}
@@ -376,6 +482,7 @@ export const KnowledgeGuideView: React.FC<KnowledgeGuideViewProps> = ({
           onJumpToCardById={jumpToCardById}
           onMarkLabCompleted={onMarkLabCompleted}
           onEnterNextChapter={handleEnterNextChapter}
+          onToggleDemoExpanded={handleToggleDemoExpanded}
         />
       );
     },
@@ -391,6 +498,7 @@ export const KnowledgeGuideView: React.FC<KnowledgeGuideViewProps> = ({
       progress.completedLabs,
       highlightedCardId,
       visibleCardIds,
+      expandedDemoCardId,
       onToggleChapterMastered,
       onToggleSectionMastered,
       onJumpToPractice,
@@ -400,12 +508,39 @@ export const KnowledgeGuideView: React.FC<KnowledgeGuideViewProps> = ({
       jumpToCardById,
       onMarkLabCompleted,
       handleEnterNextChapter,
+      handleToggleDemoExpanded,
     ]
   );
 
-  // Unified flat track items with STABLE keys (prev?, ...visible, next?) -> zero remounts on slide!
+  // Unified flat track items with STABLE keys (prev?, ...visible, next?) -> zero remounts on slide or expand!
   const carouselItems = useMemo<CarouselItem[]>(() => {
     const list: CarouselItem[] = [];
+    if (isDemoExpandedActive) {
+      if (expandedDemoIdx > 0) {
+        const prevCard = deckCards[expandedDemoIdx - 1];
+        list.push({
+          key: prevCard.id,
+          role: 'prev',
+          node: buildCardNode(prevCard, expandedDemoIdx - 1, false),
+        });
+      }
+      const expandedCard = deckCards[expandedDemoIdx];
+      list.push({
+        key: expandedCard.id,
+        role: 'visible',
+        node: buildCardNode(expandedCard, expandedDemoIdx, false),
+      });
+      if (expandedDemoIdx + 1 < deckCards.length) {
+        const nextCard = deckCards[expandedDemoIdx + 1];
+        list.push({
+          key: nextCard.id,
+          role: 'next',
+          node: buildCardNode(nextCard, expandedDemoIdx + 1, false),
+        });
+      }
+      return list;
+    }
+
     if (startIdx > 0) {
       const c = deckCards[startIdx - 1];
       list.push({ key: c.id, role: 'prev', node: buildCardNode(c, startIdx - 1, false) });
@@ -423,26 +558,37 @@ export const KnowledgeGuideView: React.FC<KnowledgeGuideViewProps> = ({
       list.push({ key: c.id, role: 'next', node: buildCardNode(c, nextIdx, false) });
     }
     return list;
-  }, [deckCards, startIdx, cardsPerPage, visibleCards, buildCardNode]);
+  }, [
+    deckCards,
+    startIdx,
+    cardsPerPage,
+    visibleCards,
+    isDemoExpandedActive,
+    expandedDemoIdx,
+    buildCardNode,
+  ]);
 
   renderSpreadSnapshotRef.current = () => (
     <div
       className={
-        cardsPerPage === 2
+        effectiveVisibleCount === 2
           ? 'grid grid-cols-2 gap-6 items-start'
           : 'flex justify-center items-start'
       }
     >
-      {visibleCards.map((c, idx) => (
-        <React.Fragment key={`snap-${c.id}`}>
-          {buildCardNode(c, startIdx + idx, true)}
-        </React.Fragment>
-      ))}
+      {activeVisibleCards.map((c, idx) => {
+        const cardGlobalIdx = isDemoExpandedActive ? expandedDemoIdx : startIdx + idx;
+        return (
+          <React.Fragment key={`snap-${c.id}`}>
+            {buildCardNode(c, cardGlobalIdx, true)}
+          </React.Fragment>
+        );
+      })}
     </div>
   );
 
   return (
-    <div className="mx-auto max-w-[1220px] px-4 sm:px-6 py-6">
+    <div className="mx-auto max-w-[1220px] px-4 sm:px-6 py-6 overflow-x-clip">
       {/* Compact Top Exam Blueprint + 10-Chapter Horizontal Strip */}
       <div className="mb-6 rounded-2xl border border-[#DCE6F1] bg-white p-4 space-y-3.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -502,7 +648,7 @@ export const KnowledgeGuideView: React.FC<KnowledgeGuideViewProps> = ({
               <button
                 key={ch.id}
                 type="button"
-                onClick={() => switchChapterAnimated(ch.id, 'start')}
+                onClick={() => switchChapterAnimated(ch.id, 'start', false)}
                 className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   active
                     ? 'bg-[#1B4F72] text-white border-[#1B4F72] shadow-xs'
@@ -529,16 +675,15 @@ export const KnowledgeGuideView: React.FC<KnowledgeGuideViewProps> = ({
         </nav>
 
         {/* Current Chapter Card Quick-Jump Strip */}
-        <div
-          ref={deckTopRef}
-          className="pt-2.5 border-t border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2 text-xs"
-        >
+        <div className="pt-2.5 border-t border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full">
             <span className="text-[#5D6D7E] font-medium shrink-0 mr-1">
               {chapter.code} 卡片目录：
             </span>
             {deckCards.map((c, idx) => {
-              const isVisible = idx >= startIdx && idx < startIdx + cardsPerPage;
+              const isVisible = isDemoExpandedActive
+                ? idx === expandedDemoIdx
+                : idx >= startIdx && idx < startIdx + cardsPerPage;
               const isDemo = c.kind === 'demo';
               return (
                 <button
@@ -564,7 +709,8 @@ export const KnowledgeGuideView: React.FC<KnowledgeGuideViewProps> = ({
           </div>
 
           <span className="text-[11px] text-[#5D6D7E] tabular-nums shrink-0">
-            第 {displayRange} 张 / 共 {deckCards.length} 张 · {cardsPerPage === 2 ? '双卡并排' : '单卡阅读'}
+            第 {displayRange} 张 / 共 {deckCards.length} 张 ·{' '}
+            {isDemoExpandedActive ? '宽屏演示' : cardsPerPage === 2 ? '双卡并排' : '单卡阅读'}
           </span>
         </div>
       </div>
@@ -576,21 +722,35 @@ export const KnowledgeGuideView: React.FC<KnowledgeGuideViewProps> = ({
         className="mb-4 max-w-[1140px] mx-auto"
       />
 
-      {/* Zero-Remount GPU Sliding Carousel */}
-      <SectionJumpProvider onJumpToSection={handleInlineSectionJump}>
-        <SlidingCardCarousel
-          ref={carouselRef}
-          visibleCount={cardsPerPage}
-          gapPx={24}
-          className={cardsPerPage === 2 ? 'max-w-[1140px] mx-auto' : 'max-w-[556px] mx-auto'}
-          positionKey={`${chapter.id}-${startIdx}-${cardsPerPage}`}
-          items={carouselItems}
-          canGoPrev={startIdx > 0 || Boolean(prevChapter)}
-          canGoNext={startIdx < maxStartIdx || Boolean(nextChapter)}
-          onSwipePrev={handleSwipePrev}
-          onSwipeNext={handleSwipeNext}
-        />
-      </SectionJumpProvider>
+      {/* Zero-Remount GPU Sliding Carousel — Scroll Focus Anchor */}
+      <div
+        ref={cardsAnchorRef}
+        className={isDemoExpandedActive && cardsPerPage === 1 ? '-mx-2 sm:-mx-3' : ''}
+      >
+        <SectionJumpProvider onJumpToSection={handleInlineSectionJump}>
+          <SlidingCardCarousel
+            ref={carouselRef}
+            visibleCount={effectiveVisibleCount}
+            gapPx={24}
+            className={
+              isDemoExpandedActive
+                ? cardsPerPage === 2
+                  ? 'max-w-[1172px] mx-auto'
+                  : 'w-full max-w-none'
+                : cardsPerPage === 2
+                  ? 'max-w-[1140px] mx-auto'
+                  : 'max-w-[556px] mx-auto'
+            }
+            positionKey={`${chapter.id}-${startIdx}-${cardsPerPage}-${expandedDemoCardId ?? ''}`}
+            items={carouselItems}
+            canGoPrev={startIdx > 0 || Boolean(prevChapter)}
+            canGoNext={startIdx < maxStartIdx || Boolean(nextChapter)}
+            disableSwipe={isDemoExpandedActive}
+            onSwipePrev={handleSwipePrev}
+            onSwipeNext={handleSwipeNext}
+          />
+        </SectionJumpProvider>
+      </div>
 
       {/* Bottom Card-Deck Pagination */}
       <div className="mt-7 max-w-[1140px] mx-auto space-y-3">

@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { simulateAvlSequence } from '../../utils/algoEngines';
 import { PlaybackBar } from '../PlaybackBar';
 import { MathFormula } from '../MathText';
+import { getWideSplitClass, useDemoExpanded } from '../DemoStageContext';
 
 interface AvlLabProps {
   onComplete: () => void;
@@ -14,6 +15,7 @@ const AVL_PRESETS = [
 ];
 
 export const AvlLab: React.FC<AvlLabProps> = ({ onComplete }) => {
+  const isExpanded = useDemoExpanded();
   const [seqText, setSeqText] = useState(AVL_PRESETS[0].seq);
   const [stepIdx, setStepIdx] = useState(0);
 
@@ -80,7 +82,7 @@ export const AvlLab: React.FC<AvlLabProps> = ({ onComplete }) => {
       </div>
 
       {/* Two-Zone Sandbox: SVG Tree Stage (Left) + Step Timeline & Legend (Right) */}
-      <div className="grid grid-cols-1 gap-4 items-start">
+      <div className={getWideSplitClass(isExpanded)}>
         <div className="rounded-xl border border-[#DCE6F1] bg-white p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E2E8F0]">
             <div className="text-sm font-bold text-[#1B4F72]">
@@ -93,7 +95,10 @@ export const AvlLab: React.FC<AvlLabProps> = ({ onComplete }) => {
 
           {/* Interactive SVG Tree with Smooth Node Translation */}
           <div className="mt-4 rounded-lg bg-[#F8FAFC] border border-[#DCE6F1] overflow-x-auto">
-            <svg viewBox="0 0 560 320" className="w-full h-auto max-h-[280px]">
+            <svg
+              viewBox="0 0 560 320"
+              className={`w-full h-auto ${isExpanded ? 'max-h-[420px]' : 'max-h-[280px]'}`}
+            >
               {/* Edges */}
               {cur?.nodes.map((node) =>
                 node.parentX !== undefined && node.parentY !== undefined ? (
@@ -197,7 +202,11 @@ export const AvlLab: React.FC<AvlLabProps> = ({ onComplete }) => {
         <div className="space-y-4">
           <div className="rounded-xl border border-[#DCE6F1] bg-white p-4">
             <div className="text-xs font-bold text-[#1B4F72] mb-2.5">步骤跳转时间轴</div>
-            <div className="space-y-1.5 max-h-[260px] overflow-y-auto pr-1">
+            <div
+              className={`space-y-1.5 overflow-y-auto pr-1 ${
+                isExpanded ? 'max-h-[340px]' : 'max-h-[260px]'
+              }`}
+            >
               {steps.map((s, idx) => (
                 <button
                   key={idx}

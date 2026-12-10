@@ -7,6 +7,7 @@ import {
 } from '../../utils/algoEngines';
 import { PlaybackBar } from '../PlaybackBar';
 import { MathFormula, MathText } from '../MathText';
+import { getWideSplitClass, useDemoExpanded } from '../DemoStageContext';
 
 interface GraphMstLabProps {
   onComplete: () => void;
@@ -15,6 +16,7 @@ interface GraphMstLabProps {
 type Mode = 'dfs' | 'bfs' | 'prim' | 'kruskal';
 
 export const GraphMstLab: React.FC<GraphMstLabProps> = ({ onComplete }) => {
+  const isExpanded = useDemoExpanded();
   const [mode, setMode] = useState<Mode>('prim');
   const [stepIdx, setStepIdx] = useState(0);
 
@@ -100,10 +102,13 @@ export const GraphMstLab: React.FC<GraphMstLabProps> = ({ onComplete }) => {
           label="图遍历与 MST 动画进度"
         />
 
-        <div className="grid grid-cols-1 gap-4 items-start">
+        <div className={getWideSplitClass(isExpanded)}>
           {/* Interactive SVG Graph */}
           <div className="bg-[#F8FAFC] rounded-xl border border-[#E2EAF2] p-3">
-            <svg viewBox="0 0 490 290" className="w-full h-auto max-h-[290px]">
+            <svg
+              viewBox="0 0 490 290"
+              className={`w-full h-auto ${isExpanded ? 'max-h-[400px]' : 'max-h-[290px]'}`}
+            >
               {FIG1126_EDGES.map((e) => {
                 const p1 = nodeMap[e.u];
                 const p2 = nodeMap[e.v];
@@ -234,7 +239,7 @@ export const GraphMstLab: React.FC<GraphMstLabProps> = ({ onComplete }) => {
           </div>
 
           {/* Right Side Status Panel */}
-          <div className="lg:col-span-5 space-y-3">
+          <div className="space-y-3">
             <div className="rounded-lg bg-[#EEF5FB] border border-[#D4E6F1] p-3.5 text-sm text-[#1E293B] leading-relaxed">
               <span className="font-semibold text-[#1B4F72] mr-1">步骤说明：</span>
               <MathText text={curMst ? curMst.desc : curTrav?.desc || ''} />

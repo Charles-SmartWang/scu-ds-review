@@ -3,12 +3,14 @@ import { CheckCircle2, XCircle } from 'lucide-react';
 import { simulateHashTable } from '../../utils/algoEngines';
 import { PlaybackBar } from '../PlaybackBar';
 import { MathFormula } from '../MathText';
+import { getWideSplitClass, useDemoExpanded } from '../DemoStageContext';
 
 interface HashLabProps {
   onComplete: () => void;
 }
 
 export const HashLab: React.FC<HashLabProps> = ({ onComplete }) => {
+  const isExpanded = useDemoExpanded();
   const [keysText, setKeysText] = useState('22, 41, 53, 46, 30, 13, 1');
   const [modP, setModP] = useState(7);
   const [tableSize, setTableSize] = useState(11);
@@ -129,7 +131,7 @@ export const HashLab: React.FC<HashLabProps> = ({ onComplete }) => {
           </button>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-[1fr_110px_110px] gap-3">
+        <div className="grid grid-cols-1 @[560px]:grid-cols-[1fr_110px_110px] gap-3">
           <label className="block">
             <span className="text-xs font-medium text-[#5D6D7E]">插入关键字序列</span>
             <input
@@ -186,7 +188,7 @@ export const HashLab: React.FC<HashLabProps> = ({ onComplete }) => {
       </div>
 
       {/* Stage & ASL Quiz */}
-      <div className="grid grid-cols-1 gap-4 items-start">
+      <div className={getWideSplitClass(isExpanded)}>
         <div className="rounded-xl border border-[#DCE6F1] bg-white p-5 space-y-5">
           {method === 'linear' ? (
             <>

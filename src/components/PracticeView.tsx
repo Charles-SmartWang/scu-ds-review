@@ -23,6 +23,7 @@ import {
   SlidingCardCarouselHandle,
 } from './SlidingCardCarousel';
 import {
+  scrollToCardsTop,
   useDeckKeyboardNav,
   useResponsiveCardsPerPage,
 } from '../hooks/useCardDeckNavigation';
@@ -302,9 +303,10 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
   );
   const [fillDrafts, setFillDrafts] = useState<Record<string, string>>({});
   const [expandedAnalysis, setExpandedAnalysis] = useState<Record<string, boolean>>({});
+  const [sessionAnsweredIds, setSessionAnsweredIds] = useState<string[]>([]);
   const [startIdx, setStartIdx] = useState(0);
 
-  const deckTopRef = useRef<HTMLDivElement | null>(null);
+  const cardsAnchorRef = useRef<HTMLDivElement | null>(null);
   const carouselRef = useRef<SlidingCardCarouselHandle | null>(null);
   const renderSpreadSnapshotRef = useRef<() => React.ReactNode>(() => null);
   const cardsPerPage = useResponsiveCardsPerPage(1200);
@@ -318,10 +320,12 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
     } else {
       setScopeFilter('all');
     }
+    setSessionAnsweredIds([]);
     setStartIdx(0);
   }, [bank, initialChapterId, initialSectionId, initialOnlyWrong]);
 
   const wrongIdSet = useMemo(() => new Set(progress.wrongQuestionIds), [progress.wrongQuestionIds]);
+  const sessionAnsweredSet = useMemo(() => new Set(sessionAnsweredIds), [sessionAnsweredIds]);
 
   const bankWrongIds = useMemo(
     () => progress.wrongQuestionIds.filter((id) => datasetIds.has(id)),
@@ -344,55 +348,60 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
       if (sectionFilter && q.sectionId !== sectionFilter) return false;
       if (kindFilter !== 'all' && q.kind !== kindFilter) return false;
       if (scopeFilter === 'wrong' && !wrongIdSet.has(q.id)) return false;
-      if (scopeFilter === 'unanswered' && progress.answeredQuestions[q.id]) return false;
+      if (
+        scopeFilter === 'unanswered' &&
+        progress.answeredQuestions[q.id] &&
+        !sessionAnsweredSet.has(q.id)
+      ) {
+        return false;
+      }
       return true;
     });
-  }, [dataset, chapterFilter, sectionFilter, kindFilter, scopeFilter, wrongIdSet, progress.answeredQuestions]);
+  }, [
+    dataset,
+    chapterFilter,
+    sectionFilter,
+    kindFilter,
+    scopeFilter,
+    wrongIdSet,
+    progress.answeredQuestions,
+    sessionAnsweredSet,
+  ]);
 
   const maxStartIdx = Math.max(0, filteredQuestions.length - cardsPerPage);
 
   useEffect(() => {
     setStartIdx(0);
+    setSessionAnsweredIds([]);
   }, [chapterFilter, sectionFilter, kindFilter, scopeFilter, bank]);
 
   useEffect(() => {
     setStartIdx((prev) => Math.min(prev, maxStartIdx));
   }, [maxStartIdx]);
 
-  const scrollToDeckTop = useCallback(() => {
-    if (deckTopRef.current) {
-      const rect = deckTopRef.current.getBoundingClientRect();
-      if (rect.top < 16) {
-        window.scrollTo({
-          top: Math.max(0, window.scrollY + rect.top - 78),
-          behavior: 'smooth',
-        });
-      }
-    }
+  const alignToCardsTop = useCallback(() => {
+    scrollToCardsTop(cardsAnchorRef.current, 10);
   }, []);
 
   const navigateToStartIdx = useCallback(
     (targetIdx: number) => {
       const clamped = Math.max(0, Math.min(targetIdx, maxStartIdx));
-      if (clamped === startIdx) return;
-      const diff = clamped - startIdx;
-      const commit = () => {
-        setStartIdx(clamped);
-        scrollToDeckTop();
-      };
-      if (diff === 1) {
-        carouselRef.current?.animateStep(1, commit);
-      } else if (diff === -1) {
-        carouselRef.current?.animateStep(-1, commit);
-      } else {
-        carouselRef.current?.animateSpread(
-          diff > 0 ? 1 : -1,
-          renderSpreadSnapshotRef.current(),
-          commit
-        );
+      if (clamped === startIdx) {
+        alignToCardsTop();
+        return;
       }
+      const diff = clamped - startIdx;
+      if (diff === 1) {
+        carouselRef.current?.prepareStep(1);
+      } else if (diff === -1) {
+        carouselRef.current?.prepareStep(-1);
+      } else {
+        carouselRef.current?.prepareSpread(diff > 0 ? 1 : -1, renderSpreadSnapshotRef.current());
+      }
+      setStartIdx(clamped);
+      alignToCardsTop();
     },
-    [maxStartIdx, startIdx, scrollToDeckTop]
+    [maxStartIdx, startIdx, alignToCardsTop]
   );
 
   const switchChapterFilterAnimated = useCallback(
@@ -401,50 +410,63 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
       const curNum = chapterFilter === 'all' ? 0 : chapterFilter;
       const nextNum = nextChapter === 'all' ? 0 : nextChapter;
       const dir: 1 | -1 = nextNum >= curNum ? 1 : -1;
-      const apply = () => {
-        setChapterFilter(nextChapter);
-        setSectionFilter(null);
-      };
-      if (filteredQuestions.length > 0) {
-        carouselRef.current?.animateSpread(dir, renderSpreadSnapshotRef.current(), apply);
-      } else {
-        apply();
+
+      const nextHasQuestions = dataset.some((q) => {
+        if (nextChapter !== 'all' && q.chapterId !== nextChapter) return false;
+        if (kindFilter !== 'all' && q.kind !== kindFilter) return false;
+        if (scopeFilter === 'wrong' && !wrongIdSet.has(q.id)) return false;
+        if (scopeFilter === 'unanswered' && progress.answeredQuestions[q.id]) return false;
+        return true;
+      });
+
+      if (filteredQuestions.length > 0 && nextHasQuestions) {
+        carouselRef.current?.prepareSpread(dir, renderSpreadSnapshotRef.current());
       }
+      setChapterFilter(nextChapter);
+      setSectionFilter(null);
+      setSessionAnsweredIds([]);
+      setStartIdx(0);
     },
-    [chapterFilter, filteredQuestions.length]
+    [
+      chapterFilter,
+      dataset,
+      kindFilter,
+      scopeFilter,
+      wrongIdSet,
+      progress.answeredQuestions,
+      filteredQuestions.length,
+    ]
   );
 
   const goPrev = useCallback(() => {
     if (startIdx > 0) {
-      carouselRef.current?.animateStep(-1, () => {
-        setStartIdx((s) => Math.max(0, s - 1));
-        scrollToDeckTop();
-      });
+      carouselRef.current?.prepareStep(-1);
+      setStartIdx((s) => Math.max(0, s - 1));
+      alignToCardsTop();
     }
-  }, [startIdx, scrollToDeckTop]);
+  }, [startIdx, alignToCardsTop]);
 
   const goNext = useCallback(() => {
     if (startIdx < maxStartIdx) {
-      carouselRef.current?.animateStep(1, () => {
-        setStartIdx((s) => Math.min(maxStartIdx, s + 1));
-        scrollToDeckTop();
-      });
+      carouselRef.current?.prepareStep(1);
+      setStartIdx((s) => Math.min(maxStartIdx, s + 1));
+      alignToCardsTop();
     }
-  }, [startIdx, maxStartIdx, scrollToDeckTop]);
+  }, [startIdx, maxStartIdx, alignToCardsTop]);
 
   const handleSwipePrev = useCallback(() => {
     if (startIdx > 0) {
       setStartIdx((s) => Math.max(0, s - 1));
-      scrollToDeckTop();
+      alignToCardsTop();
     }
-  }, [startIdx, scrollToDeckTop]);
+  }, [startIdx, alignToCardsTop]);
 
   const handleSwipeNext = useCallback(() => {
     if (startIdx < maxStartIdx) {
       setStartIdx((s) => Math.min(maxStartIdx, s + 1));
-      scrollToDeckTop();
+      alignToCardsTop();
     }
-  }, [startIdx, maxStartIdx, scrollToDeckTop]);
+  }, [startIdx, maxStartIdx, alignToCardsTop]);
 
   useDeckKeyboardNav({
     onPrev: goPrev,
@@ -455,6 +477,7 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
   const handleChoiceClick = useCallback(
     (q: ExamQuestion, key: string) => {
       const isCorrect = key === q.correctAnswer;
+      setSessionAnsweredIds((prev) => (prev.includes(q.id) ? prev : [...prev, q.id]));
       onRecordAnswer(q.id, key, isCorrect);
       setExpandedAnalysis((prev) => ({ ...prev, [q.id]: true }));
     },
@@ -472,6 +495,7 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
       const norm = normalizeFillAnswer(raw);
       const accepted = [q.correctAnswer, ...(q.acceptedAnswers || [])].map(normalizeFillAnswer);
       const isCorrect = accepted.includes(norm);
+      setSessionAnsweredIds((prev) => (prev.includes(q.id) ? prev : [...prev, q.id]));
       onRecordAnswer(q.id, raw, isCorrect);
       setExpandedAnalysis((prev) => ({ ...prev, [q.id]: true }));
     },
@@ -767,10 +791,7 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
 
         {/* Clickable Question Number Quick-Jump Strip */}
         {filteredQuestions.length > 0 && (
-          <div
-            ref={deckTopRef}
-            className="pt-2.5 border-t border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2"
-          >
+          <div className="pt-2.5 border-t border-[#E2E8F0] flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full py-0.5">
               <span className="text-[11px] font-medium text-[#5D6D7E] shrink-0 mr-1">
                 题卡速览：
@@ -845,7 +866,7 @@ export const PracticeView: React.FC<PracticeViewProps> = ({
           </button>
         </div>
       ) : (
-        <div>
+        <div ref={cardsAnchorRef}>
           <SlidingCardCarousel
             ref={carouselRef}
             visibleCount={cardsPerPage}

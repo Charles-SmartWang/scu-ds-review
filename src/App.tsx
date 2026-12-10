@@ -55,7 +55,6 @@ export default function App() {
     (chapterId: number) => {
       setSelectedChapterId(chapterId);
       setLastVisitedChapter(chapterId);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
     },
     [setLastVisitedChapter]
   );

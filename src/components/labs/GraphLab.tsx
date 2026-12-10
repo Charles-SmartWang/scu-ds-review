@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { CheckCircle2 } from 'lucide-react';
 import { PlaybackBar } from '../PlaybackBar';
 import { MathFormula } from '../MathText';
+import { getWideEvenClass, getWideSplitClass, useDemoExpanded } from '../DemoStageContext';
 
 interface GraphLabProps {
   onComplete: () => void;
@@ -101,6 +102,7 @@ const AOE_ACTIVITIES = [
 ];
 
 export const GraphLab: React.FC<GraphLabProps> = ({ onComplete }) => {
+  const isExpanded = useDemoExpanded();
   const [subMode, setSubMode] = useState<GraphSubMode>('dijkstra');
   const [dijkStep, setDijkStep] = useState(0);
   const [topoStep, setTopoStep] = useState(0);
@@ -156,7 +158,7 @@ export const GraphLab: React.FC<GraphLabProps> = ({ onComplete }) => {
             label="Dijkstra 轮次动画进度"
           />
 
-          <div className="grid grid-cols-1 gap-4 items-start">
+          <div className={getWideSplitClass(isExpanded)}>
             <div className="rounded-xl border border-[#DCE6F1] bg-white p-5">
               <div className="flex items-center justify-between pb-3 border-b border-[#E2E8F0]">
                 <span className="text-sm font-bold text-[#1B4F72]">有向带权图（源点 v0 · 真题 7.4）</span>
@@ -166,7 +168,10 @@ export const GraphLab: React.FC<GraphLabProps> = ({ onComplete }) => {
               </div>
 
               <div className="mt-4 rounded-lg bg-[#F8FAFC] border border-[#DCE6F1] overflow-x-auto">
-                <svg viewBox="0 0 470 245" className="w-full h-auto max-h-[245px]">
+                <svg
+                  viewBox="0 0 470 245"
+                  className={`w-full h-auto ${isExpanded ? 'max-h-[380px]' : 'max-h-[245px]'}`}
+                >
                   <defs>
                     <marker id="arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
                       <path d="M 0 1 L 10 5 L 0 9 z" fill="#2E86C1" />
@@ -340,7 +345,7 @@ export const GraphLab: React.FC<GraphLabProps> = ({ onComplete }) => {
             label="拓扑排序双轨动画进度"
           />
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <div className={getWideEvenClass(isExpanded, 'gap-5')}>
             <div className="rounded-xl border border-[#C5D6E8] bg-[#EEF5FB]/50 p-4 space-y-3">
               <div className="text-sm font-bold text-[#1B4F72]">方案 A：用栈存储入度为 0 顶点（后进先出）</div>
               <div className="text-xs font-mono">
@@ -387,13 +392,16 @@ export const GraphLab: React.FC<GraphLabProps> = ({ onComplete }) => {
       {/* ==================== 3. AOE Critical Path ==================== */}
       {subMode === 'aoe' && (
         <div className="space-y-5">
-          <div className="grid grid-cols-1 gap-4 items-start">
+          <div className={getWideSplitClass(isExpanded)}>
             <div className="rounded-xl border border-[#DCE6F1] bg-white p-4">
               <div className="text-sm font-bold text-[#1B4F72] pb-3 border-b border-[#E2E8F0]">
                 AOE 网双关键路径示意图（橙色粗箭为关键活动，总工期 25）
               </div>
               <div className="mt-4 rounded-lg bg-[#F8FAFC] border border-[#DCE6F1] overflow-hidden">
-                <svg viewBox="0 0 560 230" className="w-full h-auto max-h-[230px]">
+                <svg
+                  viewBox="0 0 560 230"
+                  className={`w-full h-auto ${isExpanded ? 'max-h-[360px]' : 'max-h-[230px]'}`}
+                >
                   <defs>
                     <marker id="aoe-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
                       <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748B" />

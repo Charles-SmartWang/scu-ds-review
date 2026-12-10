@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import { PlaybackBar } from '../PlaybackBar';
+import { getWideSplitClass, useDemoExpanded } from '../DemoStageContext';
 
 interface StackQueueLabProps {
   onComplete: () => void;
@@ -40,6 +41,7 @@ const INFIX_STEPS: InfixStep[] = [
 const QUEUE_M = 6;
 
 export const StackQueueLab: React.FC<StackQueueLabProps> = ({ onComplete }) => {
+  const isExpanded = useDemoExpanded();
   const [mode, setMode] = useState<'infix' | 'queue'>('infix');
   const [stepIdx, setStepIdx] = useState(0);
 
@@ -132,107 +134,96 @@ export const StackQueueLab: React.FC<StackQueueLabProps> = ({ onComplete }) => {
             label="表达式扫描进度"
           />
 
-          <div className="rounded-xl border border-[#DCE6F1] bg-[#F8FAFC] p-3.5 space-y-3">
-            {/* Input tokens */}
-            <div>
-              <div className="text-[11px] font-semibold text-[#5D6D7E] mb-1.5">中缀表达式扫描</div>
-              <div className="flex flex-wrap gap-1 font-mono text-xs">
-                {TOKENS.map((t, idx) => (
-                  <span
-                    key={idx}
-                    className={`w-6 h-7 rounded flex items-center justify-center font-bold border transition-all ${
-                      idx === st.scanned
-                        ? 'bg-[#D35400] text-white border-[#D35400] scale-110'
-                        : idx < st.scanned
-                          ? 'bg-[#E2E8F0] text-[#94A3B8] border-[#CBD5E1]'
-                          : 'bg-white text-[#1B4F72] border-[#C5D6E8]'
-                    }`}
-                  >
-                    {t}
-                  </span>
-                ))}
+          <div className={getWideSplitClass(isExpanded, 'gap-3.5')}>
+            <div className="rounded-xl border border-[#DCE6F1] bg-white p-3.5 space-y-3">
+              {/* Input tokens */}
+              <div>
+                <div className="text-[11px] font-semibold text-[#5D6D7E] mb-1.5">中缀表达式扫描</div>
+                <div className="flex flex-wrap gap-1 font-mono text-xs">
+                  {TOKENS.map((t, idx) => (
+                    <span
+                      key={idx}
+                      className={`w-6 h-7 rounded flex items-center justify-center font-bold border transition-all ${
+                        idx === st.scanned
+                          ? 'bg-[#D35400] text-white border-[#D35400] scale-110'
+                          : idx < st.scanned
+                            ? 'bg-[#E2E8F0] text-[#94A3B8] border-[#CBD5E1]'
+                            : 'bg-white text-[#1B4F72] border-[#C5D6E8]'
+                      }`}
+                    >
+                      {t}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              {/* Operator Stack & Output */}
+              <div className="grid grid-cols-1 @[420px]:grid-cols-2 gap-3 pt-2 border-t border-[#E2E8F0]">
+                <div className="rounded-lg bg-[#F8FAFC] border border-[#DCE6F1] p-3">
+                  <div className="flex items-center justify-between text-[11px] mb-2">
+                    <span className="font-semibold text-[#D35400]">运算符栈（栈顶在右）</span>
+                    <span className="font-mono text-[#5D6D7E] tabular-nums">峰值深度: {st.maxDepth}</span>
+                  </div>
+                  <div className="min-h-[34px] flex items-center gap-1.5 font-mono">
+                    <span className="text-[10px] text-[#94A3B8]">底[</span>
+                    {st.stack.length === 0 ? (
+                      <span className="text-[11px] text-[#94A3B8] font-sans">空栈</span>
+                    ) : (
+                      st.stack.map((op, i) => (
+                        <motion.span
+                          key={`${op}-${i}`}
+                          initial={{ scale: 0.7, opacity: 0 }}
+                          animate={{ scale: 1, opacity: 1 }}
+                          className="px-2 py-1 rounded bg-[#FEF5EC] border border-[#D35400] text-[#D35400] text-xs font-bold"
+                        >
+                          {op}
+                        </motion.span>
+                      ))
+                    )}
+                    <span className="text-[10px] text-[#94A3B8]">]顶</span>
+                  </div>
+                </div>
+
+                <div className="rounded-lg bg-[#F8FAFC] border border-[#DCE6F1] p-3">
+                  <div className="text-[11px] font-semibold text-[#059669] mb-2">后缀表达式输出</div>
+                  <div className="min-h-[34px] flex flex-wrap items-center gap-1 font-mono text-xs font-bold text-[#065F46]">
+                    {st.output.length === 0 ? (
+                      <span className="text-[11px] text-[#94A3B8] font-sans font-normal">等待输出…</span>
+                    ) : (
+                      st.output.map((tok, i) => (
+                        <span
+                          key={`${tok}-${i}`}
+                          className="px-1.5 py-0.5 rounded bg-[#ECFDF5] border border-[#A7F3D0]"
+                        >
+                          {tok}
+                        </span>
+                      ))
+                    )}
+                  </div>
+                </div>
               </div>
             </div>
 
-            {/* Operator Stack & Output */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[#E2E8F0]">
-              <div className="rounded-lg bg-white border border-[#DCE6F1] p-3">
-                <div className="flex items-center justify-between text-[11px] mb-2">
-                  <span className="font-semibold text-[#D35400]">运算符栈（栈顶在右）</span>
-                  <span className="font-mono text-[#5D6D7E] tabular-nums">峰值深度: {st.maxDepth}</span>
-                </div>
-                <div className="min-h-[34px] flex items-center gap-1.5 font-mono">
-                  <span className="text-[10px] text-[#94A3B8]">底[</span>
-                  {st.stack.length === 0 ? (
-                    <span className="text-[11px] text-[#94A3B8] font-sans">空栈</span>
-                  ) : (
-                    st.stack.map((op, i) => (
-                      <motion.span
-                        key={`${op}-${i}`}
-                        initial={{ scale: 0.7, opacity: 0 }}
-                        animate={{ scale: 1, opacity: 1 }}
-                        className="px-2 py-1 rounded bg-[#FEF5EC] border border-[#D35400] text-[#D35400] text-xs font-bold"
-                      >
-                        {op}
-                      </motion.span>
-                    ))
-                  )}
-                  <span className="text-[10px] text-[#94A3B8]">]顶</span>
-                </div>
+            <div className="space-y-3">
+              <div className="rounded-xl bg-[#EEF5FB] border border-[#C5D6E8] px-3.5 py-3 text-xs sm:text-[13px] text-[#1B4F72] leading-relaxed">
+                {st.desc}
               </div>
-
-              <div className="rounded-lg bg-white border border-[#DCE6F1] p-3">
-                <div className="text-[11px] font-semibold text-[#059669] mb-2">后缀表达式输出</div>
-                <div className="min-h-[34px] flex flex-wrap items-center gap-1 font-mono text-xs font-bold text-[#065F46]">
-                  {st.output.length === 0 ? (
-                    <span className="text-[11px] text-[#94A3B8] font-sans font-normal">等待输出…</span>
-                  ) : (
-                    st.output.map((tok, i) => (
-                      <span
-                        key={`${tok}-${i}`}
-                        className="px-1.5 py-0.5 rounded bg-[#ECFDF5] border border-[#A7F3D0]"
-                      >
-                        {tok}
-                      </span>
-                    ))
-                  )}
-                </div>
+              <div className="rounded-xl border border-[#DCE6F1] bg-white p-3.5 text-xs text-[#475569] space-y-1.5">
+                <div className="font-semibold text-[#1B4F72]">入栈出栈优先级口诀</div>
+                <p>• 操作数直接输出；左括号 &quot;(&quot; 直接入栈。</p>
+                <p>• 运算符：若栈顶优先级 ≥ 当前，先弹栈输出再入栈。</p>
+                <p>• 右括号 &quot;)&quot;：连续弹栈输出直至匹配并抵消 &quot;(&quot;。</p>
               </div>
             </div>
-          </div>
-
-          <div className="rounded-xl bg-[#EEF5FB] border border-[#C5D6E8] px-3.5 py-2.5 text-xs text-[#1B4F72] leading-relaxed">
-            {st.desc}
           </div>
         </div>
       ) : (
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={enqueue}
-              className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#1B4F72] text-white hover:bg-[#153E5B] cursor-pointer"
+        <div className={getWideSplitClass(isExpanded, 'gap-3.5')}>
+          <div className="rounded-xl border border-[#DCE6F1] bg-white p-4 flex flex-col items-center">
+            <svg
+              viewBox="0 0 320 215"
+              className={`w-full h-auto ${isExpanded ? 'max-w-[420px]' : 'max-w-[310px]'}`}
             >
-              入队 Enqueue ({String.fromCharCode(nextCharCode)})
-            </button>
-            <button
-              type="button"
-              onClick={dequeue}
-              className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#D35400] text-white hover:bg-[#B54700] cursor-pointer"
-            >
-              出队 Dequeue
-            </button>
-            <button
-              type="button"
-              onClick={resetQueue}
-              className="px-3 py-1.5 rounded-lg text-xs font-medium border border-[#DCE6F1] text-[#475569] hover:bg-[#F8FAFC] cursor-pointer"
-            >
-              重置
-            </button>
-          </div>
-
-          <div className="rounded-xl border border-[#DCE6F1] bg-[#F8FAFC] p-4 flex flex-col items-center">
-            <svg viewBox="0 0 320 215" className="w-full max-w-[310px] h-auto">
               <circle cx="160" cy="108" r="68" fill="none" stroke="#CBD5E1" strokeWidth="2" />
               {slots.map((val, idx) => {
                 const angle = (-90 + idx * 60) * (Math.PI / 180);
@@ -303,8 +294,41 @@ export const StackQueueLab: React.FC<StackQueueLabProps> = ({ onComplete }) => {
             </svg>
           </div>
 
-          <div className="rounded-xl bg-[#FEF5EC] border border-[#F5D6B8] px-3.5 py-2.5 text-xs text-[#7C2D12] leading-relaxed">
-            {queueLog}
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={enqueue}
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#1B4F72] text-white hover:bg-[#153E5B] cursor-pointer"
+              >
+                入队 Enqueue ({String.fromCharCode(nextCharCode)})
+              </button>
+              <button
+                type="button"
+                onClick={dequeue}
+                className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#D35400] text-white hover:bg-[#B54700] cursor-pointer"
+              >
+                出队 Dequeue
+              </button>
+              <button
+                type="button"
+                onClick={resetQueue}
+                className="px-3 py-1.5 rounded-lg text-xs font-medium border border-[#DCE6F1] bg-white text-[#475569] hover:bg-[#F8FAFC] cursor-pointer"
+              >
+                重置
+              </button>
+            </div>
+
+            <div className="rounded-xl bg-[#FEF5EC] border border-[#F5D6B8] px-3.5 py-3 text-xs sm:text-[13px] text-[#7C2D12] leading-relaxed">
+              {queueLog}
+            </div>
+
+            <div className="rounded-xl border border-[#DCE6F1] bg-white p-3.5 text-xs font-mono text-[#334155] space-y-1.5 tabular-nums">
+              <div className="font-sans font-semibold text-[#1B4F72] mb-1">循环队列状态公式</div>
+              <div>队空：front == rear（当前 {front} == {rear} → {isEmpty ? '是' : '否'}）</div>
+              <div>队满：(rear + 1) % {QUEUE_M} == front（{(rear + 1) % QUEUE_M} == {front} → {isFull ? '是' : '否'}）</div>
+              <div>队长：(rear - front + {QUEUE_M}) % {QUEUE_M} = {qLen}</div>
+            </div>
           </div>
         </div>
       )}

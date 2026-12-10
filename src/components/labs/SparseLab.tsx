@@ -3,6 +3,7 @@ import { CheckCircle2, XCircle } from 'lucide-react';
 import { simulateSparseFastTranspose, SparseTriple } from '../../utils/algoEngines';
 import { PlaybackBar } from '../PlaybackBar';
 import { MathFormula } from '../MathText';
+import { getWideEvenClass, useDemoExpanded } from '../DemoStageContext';
 
 interface SparseLabProps {
   onComplete: () => void;
@@ -17,6 +18,7 @@ const GUIDE_TRIPLES: SparseTriple[] = [
 ];
 
 export const SparseLab: React.FC<SparseLabProps> = ({ onComplete }) => {
+  const isExpanded = useDemoExpanded();
   const sim = useMemo(() => simulateSparseFastTranspose(4, 4, GUIDE_TRIPLES), []);
   const [stepIdx, setStepIdx] = useState(0);
   const [sizeInputs, setSizeInputs] = useState<string[]>(['', '', '', '']);
@@ -31,9 +33,9 @@ export const SparseLab: React.FC<SparseLabProps> = ({ onComplete }) => {
     sim.initialRowStart.every((v, i) => startInputs[i].trim() === String(v));
 
   return (
-    <div className="space-y-5">
+    <div className={getWideEvenClass(isExpanded, 'gap-4')}>
       {/* Phase 1: Interactive Fill-in for rowSize & rowStart */}
-      <div className="rounded-xl border border-[#DCE6F1] bg-white p-6 space-y-4">
+      <div className="rounded-xl border border-[#DCE6F1] bg-white p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="text-base font-bold text-[#1B4F72]">
@@ -176,7 +178,7 @@ export const SparseLab: React.FC<SparseLabProps> = ({ onComplete }) => {
       </div>
 
       {/* Phase 2: Step-by-step One-Pass Placement */}
-      <div className="rounded-xl border border-[#DCE6F1] bg-white p-6 space-y-4">
+      <div className="rounded-xl border border-[#DCE6F1] bg-white p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-base font-bold text-[#1B4F72]">
@@ -194,7 +196,7 @@ export const SparseLab: React.FC<SparseLabProps> = ({ onComplete }) => {
           label="稀疏矩阵快速转置动画进度"
         />
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 font-mono text-xs tabular-nums">
+        <div className="grid grid-cols-1 gap-4 font-mono text-xs tabular-nums">
           <div className="rounded-lg bg-[#F8FAFC] border border-[#DCE6F1] p-4 space-y-2">
             <div className="font-sans font-semibold text-[#5D6D7E]">目标转置表 b.data[0..4]</div>
             {curStep.resultSnapshot.map((item, idx) => {
